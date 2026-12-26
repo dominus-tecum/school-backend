@@ -1,0 +1,373 @@
+from sqlalchemy import and_, or_
+from app.models.staff import Staff, ClassAssignment
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import (
+    require_role, get_current_school, require_active_subscription
+)
+from app.models.user import User, UserRole
+from app.models.school import School
+from app.models.student import Student, Guardian, Enrollment
+
+from app.schemas.student import (
+    StudentCreate,
+    StudentResponse,
+    StudentUpdate,
+    GuardianCreate,
+    GuardianUpdate,
+    GuardianResponse,
+    EnrollmentCreate,
+    EnrollmentResponse,
+    EnrollmentHistoryResponse,
+)
+from app.utils.phone import normalize_phone
+from app.utils.storage import upload_file, delete_file
+
+router = APIRouter()
+
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/jpg"}
+MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _validate_guardian_user(db: Session, school_id: int, user_id):
+    """A linked user must be a parent in the same school. None means no link."""
+    if user_id is None:
+        return
+    user = db.query(User).filter(
+        User.id == user_id, User.school_id == school_id
+    ).first()
+    if not user:
+        raise HTTPException(status_code=422, detail="Linked user not found in this school")
+    if user.role != UserRole.PARENT:
+        raise HTTPException(status_code=422, detail="Linked user must have the parent role")
+
+
+def _student_out(student: Student) -> StudentResponse:
+    """Serialize a student, dropping soft-deleted guardians."""
+    out = StudentResponse.model_validate(student)
+    active_ids = {g.id for g in student.guardians if g.is_active}
+    out.guardians = [g for g in out.guardians if g.id in active_ids]
+    return out
+
+
+def _teacher_class_pairs(db: Session, school_id: int, user_id: int) -> set[tuple[str, str]]:
+    """(grade_level, section) pairs a teacher is assigned to, via their linked staff record."""
+    staff = (
+        db.query(Staff)
+        .filter(
+            Staff.school_id == school_id,
+            Staff.user_id == user_id,
+            Staff.is_active == True,
+        )
+        .first()
+    )
+    if not staff:
+        return set()
+
+    rows = (
+        db.query(ClassAssignment)
+        .filter(
+            ClassAssignment.school_id == school_id,
+            ClassAssignment.staff_id == staff.id,
+        )
+        .all()
+    )
+    return {(r.grade_level, r.section) for r in rows if r.grade_level and r.section}
+
+
+# ---------- create / list ----------
+
+@router.post("/", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
+def create_student(
+    payload: StudentCreate,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    student = Student(
+        school_id=school.id,
+        student_number=payload.student_number,
+        full_name=payload.full_name,
+        gender=payload.gender,
+        birth_date=payload.birth_date,
+        grade_level=payload.grade_level,
+        section=payload.section,
+        emergency_contact_name=payload.emergency_contact_name,
+        emergency_contact_phone=(normalize_phone(payload.emergency_contact_phone)
+                                 if payload.emergency_contact_phone else None),
+    )
+    db.add(student)
+    db.flush()
+
+    for g in payload.guardians or []:
+        db.add(Guardian(
+            student_id=student.id,
+            full_name=g.full_name,
+            relationship_type=g.relationship_type,
+            phone=normalize_phone(g.phone),
+            email=g.email,
+        ))
+
+    # initial enrollment record
+    db.add(Enrollment(
+        student_id=student.id,
+        grade_level=payload.grade_level,
+        academic_year="current",
+        is_current=True,
+    ))
+
+    db.commit()
+    db.refresh(student)
+    return _student_out(student)
+
+
+@router.get("/", response_model=list[StudentResponse])
+def list_students(
+    current_user: User = Depends(require_role(
+        UserRole.ADMIN, UserRole.TEACHER, UserRole.FINANCE, UserRole.SUPER_ADMIN
+    )),
+    school: School = Depends(get_current_school),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Student).filter(Student.school_id == school.id)
+
+    if current_user.role == UserRole.TEACHER:
+        pairs = _teacher_class_pairs(db, school.id, current_user.id)
+        if not pairs:
+            return []
+        q = q.filter(
+            Student.is_active == True,
+            or_(*[
+                and_(Student.grade_level == g, Student.section == s)
+                for g, s in pairs
+            ]),
+        )
+
+    return [_student_out(s) for s in q.all()]
+
+
+# ---------- photo upload ----------
+
+@router.post("/{student_id}/photo", response_model=StudentResponse)
+async def upload_student_photo(
+    student_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=400, detail="Only JPG/PNG images are allowed")
+
+    content = await file.read()
+    if len(content) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be ≤ 5 MB")
+
+    old_url = student.photo_url
+    student.photo_url = upload_file(
+        school_id=school.id,
+        category="student-photos",
+        filename=file.filename,
+        content=content,
+        content_type=file.content_type,
+    )
+    db.commit()
+    db.refresh(student)
+
+    if old_url:
+        delete_file(old_url)  # best-effort cleanup
+
+    return _student_out(student)
+
+
+# ---------- enrollment history / promote ----------
+
+@router.get("/{student_id}/enrollments", response_model=EnrollmentHistoryResponse)
+def get_enrollment_history(
+    student_id: int,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    return EnrollmentHistoryResponse(
+        student_id=student.id,
+        enrollments=student.enrollments,
+    )
+
+
+@router.post("/{student_id}/promote", response_model=StudentResponse)
+def promote_student(
+    student_id: int,
+    payload: EnrollmentCreate,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """
+    Promote a student: mark existing enrollments as not current,
+    create a new one, and update the student's grade_level.
+    """
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    db.query(Enrollment).filter(
+        Enrollment.student_id == student.id,
+        Enrollment.is_current == True,
+    ).update({"is_current": False})
+
+    db.add(Enrollment(
+        student_id=student.id,
+        grade_level=payload.grade_level,
+        academic_year=payload.academic_year,
+        is_current=True,
+    ))
+
+    student.grade_level = payload.grade_level
+    db.commit()
+    db.refresh(student)
+    return _student_out(student)
+
+@router.put("/{student_id}", response_model=StudentResponse)
+def update_student(
+    student_id: int,
+    payload: StudentUpdate,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+        data = payload.model_dump(exclude_unset=True)
+    if data.get("emergency_contact_phone"):
+        data["emergency_contact_phone"] = normalize_phone(data["emergency_contact_phone"])
+    for field, value in data.items():
+        setattr(student, field, value)
+    db.commit()
+    db.refresh(student)
+    return _student_out(student)
+
+
+@router.delete("/{student_id}")
+def deactivate_student(
+    student_id: int,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    student.is_active = False
+    db.commit()
+    return {"message": "Student deactivated"}
+
+
+@router.put("/{student_id}/guardians/{guardian_id}", response_model=GuardianResponse)
+def update_guardian(
+    student_id: int,
+    guardian_id: int,
+    payload: GuardianUpdate,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    g = db.query(Guardian).join(Student).filter(
+        Guardian.id == guardian_id,
+        Student.id == student_id,
+        Student.school_id == school.id,
+        Guardian.is_active == True,
+    ).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Guardian not found")
+    data = payload.model_dump(exclude_unset=True)
+    if "user_id" in data:
+        _validate_guardian_user(db, school.id, data["user_id"])
+    if data.get("phone"):
+        data["phone"] = normalize_phone(data["phone"])
+    for field, value in data.items():
+        setattr(g, field, value)
+    db.commit()
+    db.refresh(g)
+    return g
+
+
+@router.delete("/{student_id}/guardians/{guardian_id}")
+def delete_guardian(
+    student_id: int,
+    guardian_id: int,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    g = db.query(Guardian).join(Student).filter(
+        Guardian.id == guardian_id,
+        Student.id == student_id,
+        Student.school_id == school.id,
+        Guardian.is_active == True,
+    ).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Guardian not found")
+    g.is_active = False
+    db.commit()
+    return {"message": "Guardian removed"}
+
+
+@router.post("/{student_id}/guardians", response_model=GuardianResponse,
+             status_code=status.HTTP_201_CREATED)
+def add_guardian(
+    student_id: int,
+    payload: GuardianCreate,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == student_id, Student.school_id == school.id
+    ).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    _validate_guardian_user(db, school.id, payload.user_id)
+
+    g = Guardian(
+        student_id=student.id,
+        full_name=payload.full_name,
+        relationship_type=payload.relationship_type,
+        phone=normalize_phone(payload.phone),
+        email=payload.email,
+        user_id=payload.user_id,
+    )
+    db.add(g)
+    db.commit()
+    db.refresh(g)
+    return g    

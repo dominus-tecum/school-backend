@@ -1,0 +1,114 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #f3f5f9;
+  color: #1b2430;
+}
+.hidden { display: none !important; }
+
+/* Login */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 28px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+}
+.login-card h1 { margin: 0 0 4px; font-size: 22px; }
+.school-line { min-height: 22px; color: #2f6f4f; font-weight: 600; margin-bottom: 8px; }
+.login-card label { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; color: #45536b; }
+.login-card input {
+  width: 100%; padding: 10px 12px; margin-top: 6px;
+  border: 1px solid #cfd6e2; border-radius: 8px; font-size: 14px;
+}
+.login-card input:focus { outline: none; border-color: #2f6f4f; }
+.login-card button {
+  margin-top: 18px; width: 100%; padding: 11px;
+  background: #2f6f4f; color: #fff; border: none; border-radius: 8px;
+  font-weight: 600; cursor: pointer;
+}
+.error { color: #c0392b; font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+/* Shell */
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #1f3a4d; color: #fff; padding: 12px 20px;
+}
+.topbar-left strong { font-size: 16px; }
+.muted { color: #9fb0c2; font-size: 13px; margin-left: 8px; }
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.link { background: none; border: none; color: #9fd4b3; cursor: pointer; font-size: 13px; }
+
+.layout { display: flex; min-height: calc(100vh - 48px); }
+.sidebar {
+  width: 200px; background: #fff; border-right: 1px solid #e2e7ef;
+  padding: 16px 0;
+}
+.sidebar a {
+  display: block; padding: 10px 20px; color: #334; text-decoration: none;
+  font-size: 14px; font-weight: 500;
+}
+.sidebar a:hover { background: #f0f4f9; }
+.sidebar a.active { background: #e6f0ea; color: #1e5c3f; font-weight: 700; }
+
+.content { flex: 1; padding: 24px; }
+
+/* Common */
+.page-title { margin: 0 0 16px; font-size: 20px; }
+.card {
+  background: #fff; border-radius: 12px; padding: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 20px;
+}
+.card h3 { margin: 0 0 14px; font-size: 15px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e8ecf2; }
+th { background: #f7f9fc; font-weight: 600; color: #45536b; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.form-row label { display: block; font-size: 12px; font-weight: 600; color: #45536b; }
+.form-row input, .form-row select {
+  width: 100%; padding: 8px 10px; margin-top: 5px;
+  border: 1px solid #cfd6e2; border-radius: 8px; font-size: 13px;
+}
+.btn {
+  background: #2f6f4f; color: #fff; border: none; border-radius: 8px;
+  padding: 9px 16px; font-weight: 600; cursor: pointer; font-size: 13px;
+}
+.btn.secondary { background: #6c7a89; }
+.btn.small { padding: 6px 10px; font-size: 12px; }
+.toolbar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.toolbar label { font-size: 12px; font-weight: 600; color: #45536b; }
+.toolbar select, .toolbar input {
+  padding: 8px 10px; border: 1px solid #cfd6e2; border-radius: 8px; font-size: 13px; margin-top: 4px;
+}
+.msg { margin-top: 10px; font-size: 13px; color: #2f6f4f; min-height: 18px; }
+.msg.err { color: #c0392b; }
+
+.status-present { color: #1e8e4e; font-weight: 600; }
+.status-absent  { color: #c0392b; font-weight: 600; }
+.status-late    { color: #b7791f; font-weight: 600; }
+.status-excused { color: #4a6fa5; font-weight: 600; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; padding: 20px;
+}
+.modal-card {
+  background: #fff; border-radius: 14px; padding: 24px;
+  width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+}
+.modal-card h3 { margin: 0 0 16px; font-size: 18px; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.btn-danger { background: #c0392b; }
+.btn-danger:hover { background: #a93226; }

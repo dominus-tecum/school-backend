@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School Admin</title>
+  <link rel="stylesheet" href="/admin/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Login screen -->
+    <div id="login-screen" class="login-wrap">
+      <div class="login-card">
+        <h1>School Admin</h1>
+        <div id="login-school" class="school-line"></div>
+        <form id="login-form">
+          <label id="school-code-label">School code
+            <input id="in-school" type="text" placeholder="XXX-XXXX-XXXX" autocomplete="off" />
+          </label>
+          <label>Username
+            <input id="in-username" type="text" required autocomplete="username" />
+          </label>
+          <label>Password
+            <input id="in-password" type="password" required autocomplete="current-password" />
+          </label>
+          <button type="submit" id="btn-login">Log in</button>
+          <div id="login-error" class="error"></div>
+        </form>
+      </div>
+    </div>
+
+    <!-- App shell -->
+    <div id="app-shell" class="hidden">
+      <header class="topbar">
+        <div class="topbar-left">
+          <strong id="school-name">School</strong>
+          <span id="school-code" class="muted"></span>
+        </div>
+        <div class="topbar-right">
+          <span id="user-name" class="muted"></span>
+          <button id="btn-logout" class="link">Log out</button>
+        </div>
+      </header>
+
+      <div class="layout">
+                <nav class="sidebar">
+  <a href="#/schools" data-route="schools" data-superadmin-only>Schools</a>
+  <a href="#/platform-users" data-route="platform-users" data-superadmin-only>Platform Users</a>
+  <a href="#/students" data-route="students">Students</a>
+  <a href="#/comments" data-route="comments">Comments</a>
+  <a href="#/users" data-route="users" data-admin-only>Users</a>
+  <a href="#/staff" data-route="staff" data-admin-only>Staff</a>
+  <a href="#/attendance" data-route="attendance">Attendance</a>
+  <a href="#/reports" data-route="reports" data-admin-only>Reports</a>
+  <a href="#/homework" data-route="homework">Homework</a>
+  <a href="#/topics" data-route="topics" data-admin-only>Topics</a>
+  <a href="#/exams" data-route="exams">Exams</a>
+  <a href="#/release" data-route="release" data-admin-only>Release</a>
+  <a href="#/fees" data-route="fees" data-admin-only data-finance-allowed>Fees</a>
+  <a href="#/kg" data-route="kg" data-admin-only>Kindergarten</a>
+  <a href="#/announcements" data-route="announcements" data-admin-only>Announcements</a>
+  <a href="#/school" data-route="school" data-admin-only>School</a>
+</nav>
+        <main id="content" class="content"></main>
+      </div>
+    </div>
+  </div>
+  <script src="/admin/app.js"></script>
+</body>
+</html>
