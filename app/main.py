@@ -11,7 +11,7 @@ from app.database import engine, Base
 from app.models import *  # noqa: F401,F403 — ensure models register with Base
 from app.routers import auth, schools, users, students, staff, attendance, comments, homework, teachers, topics, exams, fees, parents, kg, notifications, announcements, emergency
 
-Base.metadata.create_all(bind=engine)
+# Schema is managed by Alembic — do not create_all here
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -73,6 +73,9 @@ def health():
 import os as _os
 
 
+
+
+
 @app.on_event("startup")
 def _run_migrations():
     if _os.getenv("RUN_MIGRATIONS", "1") != "1":
@@ -80,8 +83,17 @@ def _run_migrations():
     try:
         from alembic import command
         from alembic.config import Config
+        from sqlalchemy import text
+        from app.database import engine
+
+        if _os.getenv("RESET_DB") == "1" and engine.dialect.name == "postgresql":
+            with engine.begin() as conn:
+                conn.execute(text("DROP SCHEMA public CASCADE"))
+                conn.execute(text("CREATE SCHEMA public"))
+            print("RESET_DB: schema dropped")
+
         cfg = Config("alembic.ini")
         command.upgrade(cfg, "head")
         print("Alembic: database at head")
     except Exception as e:
-        print("Alembic migration failed:", e)    
+        print("Alembic migration failed:", e)
