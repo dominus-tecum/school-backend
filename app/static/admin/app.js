@@ -1,7 +1,9 @@
 // ---------- tiny helpers ----------
+const API_PREFIX = location.pathname.replace(/\/admin.*$/, '');
 const $ = (sel) => document.querySelector(sel);
 const show = (el) => el.classList.remove('hidden');
 const hide = (el) => el.classList.add('hidden');
+const API_PREFIX = location.pathname.replace(/\/admin.*$/, '');
 
 function getToken() { return localStorage.getItem('access_token'); }
 function setToken(t) { localStorage.setItem('access_token', t); }
@@ -16,7 +18,7 @@ async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(API_PREFIX + path, { ...options, headers });
   if (res.status === 401) {
     logout(false);
     throw new Error('Session expired');

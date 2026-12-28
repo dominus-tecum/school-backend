@@ -73,9 +73,6 @@ def health():
 import os as _os
 
 
-
-
-
 @app.on_event("startup")
 def _run_migrations():
     if _os.getenv("RUN_MIGRATIONS", "1") != "1":
@@ -84,7 +81,9 @@ def _run_migrations():
         from alembic import command
         from alembic.config import Config
         from sqlalchemy import text
-        from app.database import engine
+        from app.database import engine, SessionLocal
+        from app.models.user import User, UserRole
+        from app.utils.security import hash_password
 
         if _os.getenv("RESET_DB") == "1" and engine.dialect.name == "postgresql":
             with engine.begin() as conn:
@@ -95,5 +94,19 @@ def _run_migrations():
         cfg = Config("alembic.ini")
         command.upgrade(cfg, "head")
         print("Alembic: database at head")
+
+        # Bootstrap the first superadmin when the database has no users
+        with SessionLocal() as db:
+            if db.query(User).count() == 0:
+                pw = _os.getenv("BOOTSTRAP_SUPERADMIN_PASSWORD", "change-me-now")
+                db.add(User(
+                    username="superadmin",
+                    full_name="Super Admin",
+                    hashed_password=hash_password(pw),
+                    role=UserRole.SUPER_ADMIN,
+                    is_active=True,
+                ))
+                db.commit()
+                print("Bootstrap: superadmin created")
     except Exception as e:
-        print("Alembic migration failed:", e)
+        print("Startup migration failed:", e)
