@@ -3,7 +3,7 @@ const API_PREFIX = location.pathname.replace(/\/admin.*$/, '');
 const $ = (sel) => document.querySelector(sel);
 const show = (el) => el.classList.remove('hidden');
 const hide = (el) => el.classList.add('hidden');
-const API_PREFIX = location.pathname.replace(/\/admin.*$/, '');
+
 
 function getToken() { return localStorage.getItem('access_token'); }
 function setToken(t) { localStorage.setItem('access_token', t); }
