@@ -251,7 +251,8 @@ async function renderStudents(root) {
               <select name="g_rel"><option value="father">Father</option><option value="mother">Mother</option><option value="other">Other</option></select>
             </label>
             <label>Guardian phone<input name="g_phone" placeholder="0911234567" /></label>
-            <label>Parent password<input name="parent_password" placeholder="blank = last 6 digits" /></label>
+            <label>Parent username<input name="parent_username" placeholder="parent-tigist" /></label>
+            <label>Parent password<input name="parent_password" placeholder="min 6 characters" /></label>
           </div>
           <div style="margin-top:14px"><button class="btn" type="submit">Create student</button></div>
           <div id="student-msg" class="msg"></div>
@@ -291,6 +292,7 @@ async function renderStudents(root) {
         section: f.get('section') || null,
         emergency_contact_name: f.get('emergency_contact_name') || null,
         emergency_contact_phone: f.get('emergency_contact_phone') || null,
+        parent_username: f.get('parent_username') || null,
         parent_password: f.get('parent_password') || null,
         guardians: f.get('g_name') ? [{
           full_name: f.get('g_name'),

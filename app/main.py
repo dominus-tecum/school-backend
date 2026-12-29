@@ -109,16 +109,6 @@ def _run_migrations():
                 db.commit()
                 print("Bootstrap: superadmin created", flush=True)
 
-            # Backfill: every active guardian without a login gets a parent account
-            from app.models.student import Guardian
-            from app.routers.students import _parent_account_for_guardian
-            pending = db.query(Guardian).filter(
-                Guardian.user_id.is_(None), Guardian.is_active == True
-            ).all()
-            for g in pending:
-                _parent_account_for_guardian(db, g.school_id, g)
-            if pending:
-                db.commit()
-                print(f"Backfill: {len(pending)} parent login(s) created", flush=True)
+            
     except Exception as e:
         print("Startup migration failed:", e, flush=True)

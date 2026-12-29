@@ -49,18 +49,21 @@ def _validate_guardian_user(db: Session, school_id: int, user_id):
             raise HTTPException(status_code=422, detail="Linked user must have the parent role")
 
 
-def _parent_account_for_guardian(db: Session, school_id: int, guardian: Guardian,
-                                 password: str | None = None):
-    """Find or create a parent login from the guardian's phone and link it.
-    username = parent-<last 6 digits>; password = given one, else the last 6 digits."""
-    digits = re.sub(r"\D", "", guardian.phone or "")
-    if len(digits) < 6:
-        return None, None
-    username = f"parent-{digits[-6:]}"
-    password = password or digits[-6:]
+def _link_parent_account(db: Session, school_id: int, guardian: Guardian,
+                         username: str | None, password: str | None):
+    """Create (or reuse) the parent login the admin chose and link it to the guardian."""
+    username = (username or "").strip()
+    if not username:
+        return None
     user = db.query(User).filter(User.username == username).first()
-    created = False
-    if not user:
+    if user:
+        if user.role != UserRole.PARENT or user.school_id != school_id:
+            raise HTTPException(status_code=422,
+                                detail=f"Username '{username}' is already taken")
+    else:
+        if not password or len(password) < 6:
+            raise HTTPException(status_code=422,
+                                detail="Parent password must be at least 6 characters")
         user = User(
             school_id=school_id,
             username=username,
@@ -71,9 +74,8 @@ def _parent_account_for_guardian(db: Session, school_id: int, guardian: Guardian
         )
         db.add(user)
         db.flush()
-        created = True
     guardian.user_id = user.id
-    return username, (password if created else None)
+    return user
 
 
 def _student_out(student: Student) -> StudentResponse:
@@ -144,7 +146,7 @@ def create_student(
         )
         db.add(guardian)
         db.flush()
-        _parent_account_for_guardian(db, school.id, guardian, payload.parent_password)
+        _link_parent_account(db, school.id, guardian, payload.parent_username, payload.parent_password)
 
     # initial enrollment record
     db.add(Enrollment(
@@ -402,9 +404,6 @@ def add_guardian(
         user_id=payload.user_id,
     )
     db.add(g)
-    db.flush()
-    if payload.user_id is None:
-        _parent_account_for_guardian(db, school.id, g)
     db.commit()
     db.refresh(g)
     return g
@@ -489,23 +488,9 @@ async def import_students(
         elif g_name and not g_phone:
             errors.append(f"Row {i}: guardian_name given without guardian_phone — guardian skipped")
 
-        parent_username = row.get("parent_username")
-        if parent_username and guardian:
-            pu = db.query(User).filter(User.username == parent_username).first()
-            if not pu:
-                pu = User(
-                    school_id=school.id,
-                    username=parent_username,
-                    full_name=g_name or parent_username,
-                    hashed_password=hash_password(row.get("parent_password") or "parent123"),
-                    role=UserRole.PARENT,
-                    is_active=True,
-                )
-                db.add(pu)
-                db.flush()
-            guardian.user_id = pu.id
-        elif guardian:
-            _parent_account_for_guardian(db, school.id, guardian, row.get("parent_password") or None)
+        if guardian:
+            _link_parent_account(db, school.id, guardian,
+                                 row.get("parent_username"), row.get("parent_password"))
 
         db.add(Enrollment(
             student_id=student.id,
@@ -521,28 +506,3 @@ async def import_students(
     return {"created": created, "skipped": skipped, "errors": errors}
 
 
-@router.post("/{student_id}/guardians/{guardian_id}/parent-login")
-def create_parent_login(
-    student_id: int,
-    guardian_id: int,
-    current_user: User = Depends(require_role(UserRole.ADMIN)),
-    school: School = Depends(get_current_school),
-    _sub = Depends(require_active_subscription),
-    db: Session = Depends(get_db),
-):
-    g = db.query(Guardian).join(Student).filter(
-        Guardian.id == guardian_id,
-        Student.id == student_id,
-        Student.school_id == school.id,
-        Guardian.is_active == True,
-    ).first()
-    if not g:
-        raise HTTPException(status_code=404, detail="Guardian not found")
-    if g.user_id:
-        u = db.query(User).filter(User.id == g.user_id).first()
-        return {"username": u.username if u else None, "password": None, "already_linked": True}
-    username, password = _parent_account_for_guardian(db, school.id, g)
-    if not username:
-        raise HTTPException(status_code=400, detail="Guardian phone is too short to build a login")
-    db.commit()
-    return {"username": username, "password": password, "already_linked": False}
