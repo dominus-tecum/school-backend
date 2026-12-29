@@ -370,7 +370,7 @@ def add_guardian(
         email=payload.email,
         user_id=payload.user_id,
     )
-        db.add(g)
+    db.add(g)
     db.commit()
     db.refresh(g)
     return g
