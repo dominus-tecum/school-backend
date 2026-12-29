@@ -1431,11 +1431,11 @@ function parsePastedQuestions(text, startOrder) {
 
 async function renderExamDetail(root, examId) {
   try {
-    const [exams, questions, topics] = await Promise.all([
+    const [exams, questions] = await Promise.all([
       api(`/api/exams/`),
       api(`/api/exams/${examId}/questions`),
-      api('/api/topics/'),
     ]);
+    const topics = [];
     const exam = exams.find((e) => String(e.id) === String(examId));
     if (!exam) { root.innerHTML = '<p class="error">Exam not found</p>'; return; }
 
@@ -1454,12 +1454,7 @@ async function renderExamDetail(root, examId) {
               </select>
             </label>
             <label>Marks<input name="marks" type="number" step="0.5" value="${q.marks || 1}" required /></label>
-            <label>Topic
-              <select name="topic_id">
-                <option value="">— none —</option>
-                ${topics.map((tp) => `<option value="${tp.id}"${q.topic_id === tp.id ? ' selected' : ''}>${tp.name}</option>`).join('')}
-              </select>
-            </label>
+            topic_id: f.get('topic_id') ? Number(f.get('topic_id')) : null,
           </div>
           <div class="form-row" style="margin-top:10px">
             <label style="grid-column: 1 / -1">Question text<textarea name="text" rows="2" required>${q.text || ''}</textarea></label>
