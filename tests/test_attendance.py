@@ -26,3 +26,7 @@ def test_teacher_cannot_mark_other_section(client, world):
         json={"date": date.today().isoformat(), "entries": []},
     )
     assert r.status_code == 403
+
+def test_teacher_cannot_read_other_section_attendance(client, world):
+    r = client.get(f"/api/attendance/student/{world['s_b']}", headers=auth(world["tokens"]["teacher"]))
+    assert r.status_code == 403

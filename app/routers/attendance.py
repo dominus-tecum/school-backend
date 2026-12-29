@@ -289,6 +289,9 @@ def get_student_attendance(
         ).first()
         if not g:
             raise HTTPException(status_code=403, detail="Not your child")
+    elif current_user.role == UserRole.TEACHER:
+        if not _teacher_can_mark_class(db, school.id, current_user, student.grade_level, student.section):
+            raise HTTPException(status_code=403, detail="You are not assigned to this class")
 
     q = db.query(StudentAttendance).filter(
         StudentAttendance.student_id == student.id

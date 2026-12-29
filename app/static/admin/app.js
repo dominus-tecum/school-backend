@@ -148,15 +148,17 @@ function route() {
   const isAdmin = currentUser && ['admin', 'super_admin'].includes(currentUser.role);
   const isSuper = currentUser && currentUser.role === 'super_admin';
   const isFinance = currentUser && currentUser.role === 'finance';
+  const isTeacher = currentUser && currentUser.role === 'teacher';
   document.querySelectorAll('.sidebar a').forEach((a) => {
     const isSuperOnly = a.hasAttribute('data-superadmin-only');
     const isAdminOnly = a.hasAttribute('data-admin-only');
     const financeAllowed = a.hasAttribute('data-finance-allowed');
+    const teacherAllowed = a.hasAttribute('data-teacher-allowed');
     if (isSuper) {
       a.style.display = isSuperOnly ? '' : 'none';
     } else if (isSuperOnly) {
       a.style.display = 'none';
-    } else if (isAdminOnly && !isAdmin && !(isFinance && financeAllowed)) {
+    } else if (isAdminOnly && !isAdmin && !(isFinance && financeAllowed) && !(isTeacher && teacherAllowed)) {
       a.style.display = 'none';
     } else {
       a.style.display = '';
@@ -865,8 +867,9 @@ async function renderAttendance(root) {
     </div>
     <div class="card hidden" id="att-mark-card">
       <h3>Mark attendance</h3>
+      <p class="muted">Tick the students who are absent — everyone else is marked present.</p>
       <table>
-        <thead><tr><th>Student</th><th>Status</th></tr></thead>
+        <thead><tr><th>Student</th><th>Absent</th></tr></thead>
         <tbody id="att-tbody"></tbody>
       </table>
       <div style="margin-top:14px"><button class="btn" id="att-save">Save attendance</button></div>
@@ -896,12 +899,7 @@ async function renderAttendance(root) {
         <tr>
           <td>${s.full_name} <span class="muted">(${s.student_number})</span></td>
           <td>
-            <select data-student="${s.id}">
-              <option value="present"${(statusByStudent[s.id] || 'present') === 'present' ? ' selected' : ''}>Present</option>
-              <option value="absent"${statusByStudent[s.id] === 'absent' ? ' selected' : ''}>Absent</option>
-              <option value="late"${statusByStudent[s.id] === 'late' ? ' selected' : ''}>Late</option>
-              <option value="excused"${statusByStudent[s.id] === 'excused' ? ' selected' : ''}>Excused</option>
-            </select>
+            <input type="checkbox" data-student="${s.id}"${statusByStudent[s.id] === 'absent' ? ' checked' : ''} />
           </td>
         </tr>`).join('');
       show($('#att-mark-card'));
@@ -916,9 +914,9 @@ async function renderAttendance(root) {
     const grade = $('#att-grade').value;
     const section = $('#att-section').value.trim() || null;
     const date = $('#att-date').value;
-    const entries = [...document.querySelectorAll('#att-tbody select')].map((sel) => ({
-      student_id: Number(sel.dataset.student),
-      status: sel.value,
+    const entries = [...document.querySelectorAll('#att-tbody input[type=checkbox]')].map((cb) => ({
+      student_id: Number(cb.dataset.student),
+      status: cb.checked ? 'absent' : 'present',
     }));
     const msg = $('#att-msg'); msg.textContent = ''; msg.className = 'msg';
     try {
@@ -2574,9 +2572,62 @@ async function renderKg(root) {
                 <td data-toil="${s.id}">—</td>
                 <td data-notes="${s.id}">—</td>
                 <td><button class="btn small" data-obs="${s.id}">Observations</button></td>
-              </tr>`).join('') || '<tr><td colspan="9" class="muted">No kindergarten students</td></tr>'}
+                            </tr>`).join('') || '<tr><td colspan="9" class="muted">No kindergarten students</td></tr>'}
           </tbody>
         </table>
+      </div>
+
+      <div class="card">
+        <h3>Daily report</h3>
+        <form id="kg-report-form">
+          <div class="form-row">
+            <label>Student<select name="student_id" required>${students.map((s) => `<option value="${s.id}">${s.full_name}</option>`).join('')}</select></label>
+            <label>Date<input name="date" type="date" value="${todayIso}" required /></label>
+            <label>Mood
+              <select name="mood"><option value="">—</option><option>happy</option><option>calm</option><option>tired</option><option>upset</option></select>
+            </label>
+            <label>Nap (min)<input name="nap_minutes" type="number" min="0" /></label>
+            <label>Toileting<input name="toileting" /></label>
+          </div>
+          <div class="form-row" style="margin-top:10px">
+            <label>Breakfast<select name="breakfast"><option value="all">All</option><option value="some">Some</option><option value="none">None</option></select></label>
+            <label>Lunch<select name="lunch"><option value="all">All</option><option value="some">Some</option><option value="none">None</option></select></label>
+            <label>Snack<select name="snack"><option value="all">All</option><option value="some">Some</option><option value="none">None</option></select></label>
+            <label>Visible to parent<input type="checkbox" name="visible" checked /></label>
+          </div>
+          <div class="form-row" style="margin-top:10px">
+            <label style="grid-column: 1 / -1">Notes<textarea name="notes" rows="2"></textarea></label>
+          </div>
+          <div style="margin-top:12px"><button class="btn" type="submit">Save daily report</button></div>
+          <div id="kg-report-msg" class="msg"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Add observation</h3>
+        <form id="kg-obs-form">
+          <div class="form-row">
+            <label>Student<select name="student_id" required>${students.map((s) => `<option value="${s.id}">${s.full_name}</option>`).join('')}</select></label>
+            <label>Date<input name="observed_on" type="date" value="${todayIso}" required /></label>
+            <label>Domain
+              <select name="domain">
+                <option value="social_emotional">Social / emotional</option>
+                <option value="language">Language</option>
+                <option value="motor">Motor</option>
+                <option value="cognitive">Cognitive</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Level
+              <select name="level"><option value="">—</option><option value="emerging">Emerging</option><option value="developing">Developing</option><option value="secure">Secure</option></select>
+            </label>
+          </div>
+          <div class="form-row" style="margin-top:10px">
+            <label style="grid-column: 1 / -1">Observation<textarea name="note" rows="2" required></textarea></label>
+          </div>
+          <div style="margin-top:12px"><button class="btn" type="submit">Save observation</button></div>
+          <div id="kg-obs-msg" class="msg"></div>
+        </form>
       </div>`;
 
     const loadReports = async () => {
@@ -2618,8 +2669,56 @@ async function renderKg(root) {
           </div>
           <div class="modal-actions"><button type="button" class="btn secondary" id="obs-close">Close</button></div>`);
         $('#obs-close').addEventListener('click', closeModal);
-      } catch (e) { alert(e.message); }
+            } catch (e) { alert(e.message); }
     }));
+
+    $('#kg-report-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const msg = $('#kg-report-msg'); msg.textContent = ''; msg.className = 'msg';
+      try {
+        await api('/api/kg/reports', {
+          method: 'POST',
+          body: JSON.stringify({
+            student_id: Number(f.get('student_id')),
+            date: f.get('date'),
+            mood: f.get('mood') || null,
+            meals: [
+              { meal: 'breakfast', status: f.get('breakfast') },
+              { meal: 'lunch', status: f.get('lunch') },
+              { meal: 'snack', status: f.get('snack') },
+            ],
+            nap_minutes: f.get('nap_minutes') ? Number(f.get('nap_minutes')) : null,
+            toileting: f.get('toileting') || null,
+            notes: f.get('notes') || null,
+            visible_to_parent: !!f.get('visible'),
+          }),
+        });
+        msg.textContent = 'Daily report saved';
+        loadReports();
+      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+    });
+
+    $('#kg-obs-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const msg = $('#kg-obs-msg'); msg.textContent = ''; msg.className = 'msg';
+      try {
+        await api('/api/kg/observations', {
+          method: 'POST',
+          body: JSON.stringify({
+            student_id: Number(f.get('student_id')),
+            domain: f.get('domain'),
+            note: f.get('note'),
+            level: f.get('level') || null,
+            observed_on: f.get('observed_on'),
+            visible_to_parent: true,
+          }),
+        });
+        msg.textContent = 'Observation saved';
+        ev.target.reset();
+      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+    });
 
     loadReports();
   } catch (e) {
