@@ -75,7 +75,7 @@ import os as _os
 
 @app.on_event("startup")
 def _run_migrations():
-    if _os.getenv("RUN_MIGRATIONS", "1") != "1":
+    if os.getenv("RUN_MIGRATIONS", "1") != "1":
         return
     try:
         from alembic import command
@@ -85,20 +85,19 @@ def _run_migrations():
         from app.models.user import User, UserRole
         from app.utils.security import hash_password
 
-        if _os.getenv("RESET_DB") == "1" and engine.dialect.name == "postgresql":
+        if os.getenv("RESET_DB") == "1" and engine.dialect.name == "postgresql":
             with engine.begin() as conn:
                 conn.execute(text("DROP SCHEMA public CASCADE"))
                 conn.execute(text("CREATE SCHEMA public"))
-            print("RESET_DB: schema dropped")
+            print("RESET_DB: schema dropped", flush=True)
 
         cfg = Config("alembic.ini")
         command.upgrade(cfg, "head")
-        print("Alembic: database at head")
+        print("Alembic: database at head", flush=True)
 
-        # Bootstrap the first superadmin when the database has no users
         with SessionLocal() as db:
             if db.query(User).count() == 0:
-                pw = _os.getenv("BOOTSTRAP_SUPERADMIN_PASSWORD", "change-me-now")
+                pw = os.getenv("BOOTSTRAP_SUPERADMIN_PASSWORD", "change-me-now")
                 db.add(User(
                     username="superadmin",
                     full_name="Super Admin",
@@ -107,6 +106,6 @@ def _run_migrations():
                     is_active=True,
                 ))
                 db.commit()
-                print("Bootstrap: superadmin created")
+                print("Bootstrap: superadmin created", flush=True)
     except Exception as e:
-        print("Startup migration failed:", e)
+        print("Startup migration failed:", e, flush=True)
