@@ -206,6 +206,7 @@ const QUESTION_TYPES = [
   ['matching', 'Matching'],
   ['explain', 'Explain'],
 ];
+let editingQuestion = null;
 
 
 // ---------- Students ----------
@@ -1217,6 +1218,7 @@ async function renderTopics(root) {
 
 // ---------- Exams list ----------
 async function renderExams(root) {
+  editingQuestion = null;
   try {
     const exams = await api('/api/exams/');
     root.innerHTML = `
@@ -1439,7 +1441,7 @@ async function renderExamDetail(root, examId) {
     const exam = exams.find((e) => String(e.id) === String(examId));
     if (!exam) { root.innerHTML = '<p class="error">Exam not found</p>'; return; }
 
-    let editing = null;
+    let editing = editingQuestion;
 
     function formHTML() {
       const q = editing || {};
@@ -1531,13 +1533,13 @@ async function renderExamDetail(root, examId) {
           } else {
             await api(`/api/exams/${examId}/questions`, { method: 'POST', body: JSON.stringify([body]) });
           }
-          editing = null;
+          editingQuestion = null;
           renderExamDetail(root, examId);
         } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
       });
 
       const cancel = $('#cancel-edit');
-      if (cancel) cancel.addEventListener('click', () => { editing = null; renderExamDetail(root, examId); });
+      if (cancel) cancel.addEventListener('click', () => { editingQuestion = null; renderExamDetail(root, examId); });
     }
 
     root.innerHTML = `
@@ -1596,7 +1598,7 @@ async function renderExamDetail(root, examId) {
     });
 
     document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
-      editing = questions.find((q) => String(q.id) === b.dataset.edit);
+      editingQuestion = questions.find((q) => String(q.id) === b.dataset.edit) || null;
       renderExamDetail(root, examId);
     }));
     document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
