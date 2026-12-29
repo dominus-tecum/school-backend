@@ -265,7 +265,7 @@ def update_student(
     ).first()
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-        data = payload.model_dump(exclude_unset=True)
+    data = payload.model_dump(exclude_unset=True)
     if data.get("emergency_contact_phone"):
         data["emergency_contact_phone"] = normalize_phone(data["emergency_contact_phone"])
     for field, value in data.items():

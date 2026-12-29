@@ -294,7 +294,15 @@ async function renderStudents(root) {
           phone: f.get('g_phone'),
         }] : [],
       };
-          $('#import-template').addEventListener('click', () => {
+      const msg = $('#student-msg'); msg.textContent = ''; msg.className = 'msg';
+      try {
+        await api('/api/students/', { method: 'POST', body: JSON.stringify(body) });
+        msg.textContent = 'Student created';
+        renderStudents(root);
+      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+    });
+
+    $('#import-template').addEventListener('click', () => {
       const csv = 'student_number,full_name,grade_level,section,gender,guardian_name,guardian_relationship,guardian_phone,guardian_email,emergency_contact_name,emergency_contact_phone,parent_username,parent_password\n'
         + 'S001,Abebe Kebede,grade_5,A,male,Kebede Tadesse,father,0911234567,,Kebede Tadesse,0911223344,parent-kebede,parent123\n';
       const blob = new Blob([csv], { type: 'text/csv' });
