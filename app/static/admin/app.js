@@ -437,6 +437,7 @@ async function renderStudents(root) {
                   <div class="muted">${g.phone}${g.email ? ' · ' + g.email : ''}${linked ? ' · linked: ' + linked.username : ''}</div>
                 </div>
                 <div class="q-actions">
+                  ${g.user_id ? '' : `<button type="button" class="btn secondary small" data-gparent="${g.id}">Create parent login</button>`}
                   <button type="button" class="btn small" data-gedit="${g.id}">Edit</button>
                   <button type="button" class="btn danger small" data-gdel="${g.id}">Remove</button>
                 </div>
@@ -476,9 +477,20 @@ async function renderStudents(root) {
         document.querySelectorAll('[data-gdel]').forEach((btn) => btn.addEventListener('click', async () => {
           const g = s.guardians.find((x) => String(x.id) === btn.dataset.gdel);
           if (!confirm(`Remove ${g.full_name} from ${s.full_name}?`)) return;
-          try {
+                    try {
             await api(`/api/students/${s.id}/guardians/${g.id}`, { method: 'DELETE' });
             await refreshGuardians();
+          } catch (e) { gMsg().textContent = e.message; gMsg().className = 'msg err'; }
+        }));
+        document.querySelectorAll('[data-gparent]').forEach((btn) => btn.addEventListener('click', async () => {
+          const g = s.guardians.find((x) => String(x.id) === btn.dataset.gparent);
+          try {
+            const r = await api(`/api/students/${s.id}/guardians/${g.id}/parent-login`, { method: 'POST', body: JSON.stringify({}) });
+            alert(r.already_linked
+              ? `Already linked: ${r.username}`
+              : `Parent login created\n\nusername: ${r.username}\npassword: ${r.password}`);
+            closeModal();
+            renderStudents(root);
           } catch (e) { gMsg().textContent = e.message; gMsg().className = 'msg err'; }
         }));
       };

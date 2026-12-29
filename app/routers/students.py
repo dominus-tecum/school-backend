@@ -2,6 +2,7 @@ from sqlalchemy import and_, or_
 from app.models.staff import Staff, ClassAssignment
 import csv
 import io
+import re
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.orm import Session
@@ -44,8 +45,34 @@ def _validate_guardian_user(db: Session, school_id: int, user_id):
     ).first()
     if not user:
         raise HTTPException(status_code=422, detail="Linked user not found in this school")
-    if user.role != UserRole.PARENT:
-        raise HTTPException(status_code=422, detail="Linked user must have the parent role")
+        if user.role != UserRole.PARENT:
+            raise HTTPException(status_code=422, detail="Linked user must have the parent role")
+
+
+def _parent_account_for_guardian(db: Session, school_id: int, guardian: Guardian):
+    """Find or create a parent login from the guardian's phone and link it.
+    username = parent-<last 6 digits>, password = <last 6 digits>."""
+    digits = re.sub(r"\D", "", guardian.phone or "")
+    if len(digits) < 6:
+        return None, None
+    username = f"parent-{digits[-6:]}"
+    password = digits[-6:]
+    user = db.query(User).filter(User.username == username).first()
+    created = False
+    if not user:
+        user = User(
+            school_id=school_id,
+            username=username,
+            full_name=guardian.full_name,
+            hashed_password=hash_password(password),
+            role=UserRole.PARENT,
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
+        created = True
+    guardian.user_id = user.id
+    return username, (password if created else None)
 
 
 def _student_out(student: Student) -> StudentResponse:
@@ -107,13 +134,16 @@ def create_student(
     db.flush()
 
     for g in payload.guardians or []:
-        db.add(Guardian(
+        guardian = Guardian(
             student_id=student.id,
             full_name=g.full_name,
             relationship_type=g.relationship_type,
             phone=normalize_phone(g.phone),
             email=g.email,
-        ))
+        )
+        db.add(guardian)
+        db.flush()
+        _parent_account_for_guardian(db, school.id, guardian)
 
     # initial enrollment record
     db.add(Enrollment(
@@ -371,6 +401,9 @@ def add_guardian(
         user_id=payload.user_id,
     )
     db.add(g)
+    db.flush()
+    if payload.user_id is None:
+        _parent_account_for_guardian(db, school.id, g)
     db.commit()
     db.refresh(g)
     return g
@@ -470,6 +503,8 @@ async def import_students(
                 db.add(pu)
                 db.flush()
             guardian.user_id = pu.id
+        elif guardian:
+            _parent_account_for_guardian(db, school.id, guardian)
 
         db.add(Enrollment(
             student_id=student.id,
@@ -481,5 +516,32 @@ async def import_students(
         existing.add(num)
         created += 1
 
-    db.commit()
+        db.commit()
     return {"created": created, "skipped": skipped, "errors": errors}
+
+
+@router.post("/{student_id}/guardians/{guardian_id}/parent-login")
+def create_parent_login(
+    student_id: int,
+    guardian_id: int,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    g = db.query(Guardian).join(Student).filter(
+        Guardian.id == guardian_id,
+        Student.id == student_id,
+        Student.school_id == school.id,
+        Guardian.is_active == True,
+    ).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Guardian not found")
+    if g.user_id:
+        u = db.query(User).filter(User.id == g.user_id).first()
+        return {"username": u.username if u else None, "password": None, "already_linked": True}
+    username, password = _parent_account_for_guardian(db, school.id, g)
+    if not username:
+        raise HTTPException(status_code=400, detail="Guardian phone is too short to build a login")
+    db.commit()
+    return {"username": username, "password": password, "already_linked": False}
