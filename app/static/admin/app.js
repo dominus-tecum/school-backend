@@ -214,7 +214,21 @@ async function renderStudents(root) {
     const users = isAdminUser ? await api('/api/users/') : [];
     const canManage = currentUser && currentUser.role === 'admin';
     root.innerHTML = `
-      <h2 class="page-title">Students</h2>
+            <h2 class="page-title">Students</h2>
+      <div class="card${canManage ? '' : ' hidden'}">
+        <h3>Import students (CSV)</h3>
+        <div class="toolbar">
+          <input type="file" id="import-csv" accept=".csv,text/csv" />
+          <button class="btn" id="import-btn">Import</button>
+          <button class="btn secondary" id="import-template">Download template</button>
+        </div>
+        <div class="muted" style="margin-top:8px">
+          Columns: student_number, full_name, grade_level, section, gender, guardian_name,
+          guardian_relationship, guardian_phone, guardian_email, emergency_contact_name,
+          emergency_contact_phone, parent_username, parent_password
+        </div>
+        <div id="import-msg" class="msg"></div>
+      </div>
         <div class="card${canManage ? '' : ' hidden'}">
         <h3>Add student</h3>
         <form id="student-form">
@@ -280,12 +294,44 @@ async function renderStudents(root) {
           phone: f.get('g_phone'),
         }] : [],
       };
-      const msg = $('#student-msg'); msg.textContent = ''; msg.className = 'msg';
+          $('#import-template').addEventListener('click', () => {
+      const csv = 'student_number,full_name,grade_level,section,gender,guardian_name,guardian_relationship,guardian_phone,guardian_email,emergency_contact_name,emergency_contact_phone,parent_username,parent_password\n'
+        + 'S001,Abebe Kebede,grade_5,A,male,Kebede Tadesse,father,0911234567,,Kebede Tadesse,0911223344,parent-kebede,parent123\n';
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'students-template.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    $('#import-btn').addEventListener('click', async () => {
+      const input = $('#import-csv');
+      const msg2 = $('#import-msg');
+      msg2.textContent = ''; msg2.className = 'msg';
+      if (!input.files || !input.files[0]) {
+        msg2.textContent = 'Choose a CSV file first'; msg2.className = 'msg err'; return;
+      }
+      const fd = new FormData();
+      fd.append('file', input.files[0]);
+      msg2.textContent = 'Importing…';
       try {
-        await api('/api/students/', { method: 'POST', body: JSON.stringify(body) });
-        msg.textContent = 'Student created';
+        const res = await fetch(`${API_PREFIX}/api/students/import`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body: fd,
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok) throw new Error((data && data.detail) || res.statusText);
+
+        let text = `Imported ${data.created} student(s), skipped ${data.skipped}`;
+        if (data.errors && data.errors.length) text += `, ${data.errors.length} error(s)`;
+        alert(text + (data.errors && data.errors.length ? '\n\n' + data.errors.join('\n') : ''));
         renderStudents(root);
-      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+      } catch (e) {
+        msg2.textContent = e.message; msg2.className = 'msg err';
+      }
     });
 
     document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
@@ -318,25 +364,30 @@ async function renderStudents(root) {
           </div>
                     <div id="edit-msg" class="msg"></div>
         </form>
-        <hr style="margin:16px 0" />
+                <hr style="margin:16px 0" />
         <h4>Guardians</h4>
         <div id="guardian-list"></div>
-        <div class="form-row" style="margin-top:10px">
-          <label>Full name<input id="g-name" /></label>
-          <label>Relationship
-            <select id="g-rel">
-              <option value="father">Father</option>
-              <option value="mother">Mother</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-          <label>Phone<input id="g-phone" placeholder="0911234567" /></label>
-          <label>Email<input id="g-email" type="email" /></label>
-          <label>Linked user<select id="g-user">${parentUserOptions(null)}</select></label>
-        </div>
         <div style="margin-top:10px">
-          <button type="button" class="btn small" id="g-save">+ Add guardian</button>
-          <button type="button" class="btn secondary small hidden" id="g-cancel">Cancel edit</button>
+          <button type="button" class="btn secondary small" id="g-new">+ Add another guardian</button>
+        </div>
+        <div id="g-form-wrap" class="hidden">
+          <div class="form-row" style="margin-top:10px">
+            <label>Full name<input id="g-name" /></label>
+            <label>Relationship
+              <select id="g-rel">
+                <option value="father">Father</option>
+                <option value="mother">Mother</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Phone<input id="g-phone" placeholder="0911234567" /></label>
+            <label>Email<input id="g-email" type="email" /></label>
+            <label>Linked user<select id="g-user">${parentUserOptions(null)}</select></label>
+          </div>
+          <div style="margin-top:10px">
+            <button type="button" class="btn small" id="g-save">Save guardian</button>
+            <button type="button" class="btn secondary small" id="g-cancel">Cancel</button>
+          </div>
         </div>
         <div id="guardian-msg" class="msg"></div>`);
       $('#edit-cancel').addEventListener('click', closeModal);
@@ -384,15 +435,17 @@ async function renderStudents(root) {
         }).join('');
       };
 
-      const resetGuardianForm = () => {
+            const resetGuardianForm = () => {
         editingGuardianId = null;
         $('#g-name').value = '';
         $('#g-rel').value = 'father';
         $('#g-phone').value = '';
         $('#g-email').value = '';
         $('#g-user').value = '';
-        $('#g-save').textContent = '+ Add guardian';
+        $('#g-save').textContent = 'Save guardian';
         hide($('#g-cancel'));
+        hide($('#g-form-wrap'));
+        show($('#g-new'));
       };
 
       const renderGuardianList = () => {
@@ -406,6 +459,8 @@ async function renderStudents(root) {
           $('#g-email').value = g.email || '';
           $('#g-user').value = g.user_id ? String(g.user_id) : '';
           $('#g-save').textContent = 'Save guardian';
+          show($('#g-form-wrap'));
+          hide($('#g-new'));
           show($('#g-cancel'));
         }));
         document.querySelectorAll('[data-gdel]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -424,6 +479,13 @@ async function renderStudents(root) {
         s.guardians = ns ? ns.guardians : [];
         renderGuardianList();
       };
+
+      $('#g-new').addEventListener('click', () => {
+        resetGuardianForm();
+        show($('#g-form-wrap'));
+        hide($('#g-new'));
+        gMsg().textContent = '';
+      });
 
       $('#g-cancel').addEventListener('click', () => { resetGuardianForm(); gMsg().textContent = ''; });
 

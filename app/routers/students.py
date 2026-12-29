@@ -1,5 +1,7 @@
 from sqlalchemy import and_, or_
 from app.models.staff import Staff, ClassAssignment
+import csv
+import io
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.orm import Session
@@ -10,7 +12,7 @@ from app.dependencies import (
 )
 from app.models.user import User, UserRole
 from app.models.school import School
-from app.models.student import Student, Guardian, Enrollment
+from app.models.student import Student, Guardian, Enrollment, GradeLevel
 
 from app.schemas.student import (
     StudentCreate,
@@ -24,6 +26,7 @@ from app.schemas.student import (
     EnrollmentHistoryResponse,
 )
 from app.utils.phone import normalize_phone
+from app.utils.security import hash_password
 from app.utils.storage import upload_file, delete_file
 
 router = APIRouter()
@@ -367,7 +370,116 @@ def add_guardian(
         email=payload.email,
         user_id=payload.user_id,
     )
-    db.add(g)
+        db.add(g)
     db.commit()
     db.refresh(g)
-    return g    
+    return g
+
+
+@router.post("/import")
+async def import_students(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """Bulk-create students (+ guardian + optional parent login) from a CSV file."""
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Please upload a .csv file")
+
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+
+    reader = csv.DictReader(io.StringIO(text))
+    fields = {(f or "").strip() for f in (reader.fieldnames or [])}
+    if not {"student_number", "full_name", "grade_level"}.issubset(fields):
+        raise HTTPException(status_code=422,
+                            detail="CSV needs at least the columns: student_number, full_name, grade_level")
+
+    existing = {r[0] for r in db.query(Student.student_number).filter(
+        Student.school_id == school.id).all()}
+
+    created = skipped = 0
+    errors = []
+
+    for i, raw_row in enumerate(reader, start=2):
+        row = {(k or "").strip(): (v or "").strip() for k, v in raw_row.items()}
+
+        num = row.get("student_number", "")
+        name = row.get("full_name", "")
+        grade_raw = row.get("grade_level", "").lower()
+
+        if not num or not name:
+            errors.append(f"Row {i}: student_number and full_name are required")
+            continue
+        if num in existing:
+            skipped += 1
+            continue
+        try:
+            grade = GradeLevel(grade_raw)
+        except ValueError:
+            errors.append(f"Row {i}: invalid grade_level '{grade_raw}'")
+            continue
+
+        student = Student(
+            school_id=school.id,
+            student_number=num,
+            full_name=name,
+            gender=row.get("gender") or None,
+            grade_level=grade,
+            section=row.get("section") or None,
+            emergency_contact_name=row.get("emergency_contact_name") or None,
+            emergency_contact_phone=(normalize_phone(row["emergency_contact_phone"])
+                                     if row.get("emergency_contact_phone") else None),
+        )
+        db.add(student)
+        db.flush()
+
+        guardian = None
+        g_name = row.get("guardian_name")
+        g_phone = row.get("guardian_phone")
+        if g_name and g_phone:
+            guardian = Guardian(
+                student_id=student.id,
+                full_name=g_name,
+                relationship_type=row.get("guardian_relationship") or "guardian",
+                phone=normalize_phone(g_phone),
+                email=row.get("guardian_email") or None,
+            )
+            db.add(guardian)
+            db.flush()
+        elif g_name and not g_phone:
+            errors.append(f"Row {i}: guardian_name given without guardian_phone — guardian skipped")
+
+        parent_username = row.get("parent_username")
+        if parent_username and guardian:
+            pu = db.query(User).filter(User.username == parent_username).first()
+            if not pu:
+                pu = User(
+                    school_id=school.id,
+                    username=parent_username,
+                    full_name=g_name or parent_username,
+                    hashed_password=hash_password(row.get("parent_password") or "parent123"),
+                    role=UserRole.PARENT,
+                    is_active=True,
+                )
+                db.add(pu)
+                db.flush()
+            guardian.user_id = pu.id
+
+        db.add(Enrollment(
+            student_id=student.id,
+            grade_level=grade,
+            academic_year="current",
+            is_current=True,
+        ))
+
+        existing.add(num)
+        created += 1
+
+    db.commit()
+    return {"created": created, "skipped": skipped, "errors": errors}
