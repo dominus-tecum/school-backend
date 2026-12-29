@@ -48,6 +48,7 @@ class StudentCreate(BaseModel):
     section: Optional[str] = None
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
+    parent_password: Optional[str] = None
     guardians: Optional[List[GuardianCreate]] = []
 
 

@@ -251,6 +251,7 @@ async function renderStudents(root) {
               <select name="g_rel"><option value="father">Father</option><option value="mother">Mother</option><option value="other">Other</option></select>
             </label>
             <label>Guardian phone<input name="g_phone" placeholder="0911234567" /></label>
+            <label>Parent password<input name="parent_password" placeholder="blank = last 6 digits" /></label>
           </div>
           <div style="margin-top:14px"><button class="btn" type="submit">Create student</button></div>
           <div id="student-msg" class="msg"></div>
@@ -290,6 +291,7 @@ async function renderStudents(root) {
         section: f.get('section') || null,
         emergency_contact_name: f.get('emergency_contact_name') || null,
         emergency_contact_phone: f.get('emergency_contact_phone') || null,
+        parent_password: f.get('parent_password') || null,
         guardians: f.get('g_name') ? [{
           full_name: f.get('g_name'),
           relationship_type: f.get('g_rel'),
@@ -392,7 +394,7 @@ async function renderStudents(root) {
             </label>
             <label>Phone<input id="g-phone" placeholder="0911234567" /></label>
             <label>Email<input id="g-email" type="email" /></label>
-            <label>Linked user<select id="g-user">${parentUserOptions(null)}</select></label>
+            
           </div>
           <div style="margin-top:10px">
             <button type="button" class="btn small" id="g-save">Save guardian</button>
@@ -437,7 +439,7 @@ async function renderStudents(root) {
                   <div class="muted">${g.phone}${g.email ? ' · ' + g.email : ''}${linked ? ' · linked: ' + linked.username : ''}</div>
                 </div>
                 <div class="q-actions">
-                  ${g.user_id ? '' : `<button type="button" class="btn secondary small" data-gparent="${g.id}">Create parent login</button>`}
+                  
                   <button type="button" class="btn small" data-gedit="${g.id}">Edit</button>
                   <button type="button" class="btn danger small" data-gdel="${g.id}">Remove</button>
                 </div>
@@ -452,7 +454,7 @@ async function renderStudents(root) {
         $('#g-rel').value = 'father';
         $('#g-phone').value = '';
         $('#g-email').value = '';
-        $('#g-user').value = '';
+        
         $('#g-save').textContent = 'Save guardian';
         hide($('#g-cancel'));
         hide($('#g-form-wrap'));
@@ -468,7 +470,7 @@ async function renderStudents(root) {
           $('#g-rel').value = g.relationship_type || 'father';
           $('#g-phone').value = g.phone || '';
           $('#g-email').value = g.email || '';
-          $('#g-user').value = g.user_id ? String(g.user_id) : '';
+          
           $('#g-save').textContent = 'Save guardian';
           show($('#g-form-wrap'));
           hide($('#g-new'));
@@ -482,17 +484,7 @@ async function renderStudents(root) {
             await refreshGuardians();
           } catch (e) { gMsg().textContent = e.message; gMsg().className = 'msg err'; }
         }));
-        document.querySelectorAll('[data-gparent]').forEach((btn) => btn.addEventListener('click', async () => {
-          const g = s.guardians.find((x) => String(x.id) === btn.dataset.gparent);
-          try {
-            const r = await api(`/api/students/${s.id}/guardians/${g.id}/parent-login`, { method: 'POST', body: JSON.stringify({}) });
-            alert(r.already_linked
-              ? `Already linked: ${r.username}`
-              : `Parent login created\n\nusername: ${r.username}\npassword: ${r.password}`);
-            closeModal();
-            renderStudents(root);
-          } catch (e) { gMsg().textContent = e.message; gMsg().className = 'msg err'; }
-        }));
+        
       };
 
       const refreshGuardians = async () => {
@@ -517,7 +509,7 @@ async function renderStudents(root) {
           relationship_type: $('#g-rel').value,
           phone: $('#g-phone').value.trim(),
           email: $('#g-email').value.trim() || null,
-          user_id: $('#g-user').value ? Number($('#g-user').value) : null,
+          
         };
         const msg = gMsg(); msg.textContent = ''; msg.className = 'msg';
         if (!payload.full_name || !payload.phone) {

@@ -9,7 +9,7 @@ from app.routers import auth, schools, users, students, staff, attendance, comme
 from app.config import settings
 from app.database import engine, Base
 from app.models import *  # noqa: F401,F403 — ensure models register with Base
-from app.routers import auth, schools, users, students, staff, attendance, comments, homework, teachers, topics, exams, fees, parents, kg, notifications, announcements, emergency
+from app.routers import auth, schools, users, students, staff, attendance, comments, homework, teachers, topics, exams, fees, parents, kg, notifications, announcements, emergency, account
 
 # Schema is managed by Alembic — do not create_all here
 
@@ -53,6 +53,7 @@ app.include_router(parents.router, prefix="/api/parents", tags=["Parents"])
 app.include_router(kg.router, prefix="/api/kg", tags=["Kindergarten"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(announcements.router, prefix="/api/announcements", tags=["Announcements"])
+app.include_router(account.router, prefix="/api/users", tags=["Account"])
 app.include_router(emergency.router, prefix="/api", tags=["Emergency"])
 
 # Static admin dashboard — mounted after the API routers
@@ -107,5 +108,17 @@ def _run_migrations():
                 ))
                 db.commit()
                 print("Bootstrap: superadmin created", flush=True)
+
+            # Backfill: every active guardian without a login gets a parent account
+            from app.models.student import Guardian
+            from app.routers.students import _parent_account_for_guardian
+            pending = db.query(Guardian).filter(
+                Guardian.user_id.is_(None), Guardian.is_active == True
+            ).all()
+            for g in pending:
+                _parent_account_for_guardian(db, g.school_id, g)
+            if pending:
+                db.commit()
+                print(f"Backfill: {len(pending)} parent login(s) created", flush=True)
     except Exception as e:
         print("Startup migration failed:", e, flush=True)

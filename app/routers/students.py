@@ -49,14 +49,15 @@ def _validate_guardian_user(db: Session, school_id: int, user_id):
             raise HTTPException(status_code=422, detail="Linked user must have the parent role")
 
 
-def _parent_account_for_guardian(db: Session, school_id: int, guardian: Guardian):
+def _parent_account_for_guardian(db: Session, school_id: int, guardian: Guardian,
+                                 password: str | None = None):
     """Find or create a parent login from the guardian's phone and link it.
-    username = parent-<last 6 digits>, password = <last 6 digits>."""
+    username = parent-<last 6 digits>; password = given one, else the last 6 digits."""
     digits = re.sub(r"\D", "", guardian.phone or "")
     if len(digits) < 6:
         return None, None
     username = f"parent-{digits[-6:]}"
-    password = digits[-6:]
+    password = password or digits[-6:]
     user = db.query(User).filter(User.username == username).first()
     created = False
     if not user:
@@ -143,7 +144,7 @@ def create_student(
         )
         db.add(guardian)
         db.flush()
-        _parent_account_for_guardian(db, school.id, guardian)
+        _parent_account_for_guardian(db, school.id, guardian, payload.parent_password)
 
     # initial enrollment record
     db.add(Enrollment(
@@ -504,7 +505,7 @@ async def import_students(
                 db.flush()
             guardian.user_id = pu.id
         elif guardian:
-            _parent_account_for_guardian(db, school.id, guardian)
+            _parent_account_for_guardian(db, school.id, guardian, row.get("parent_password") or None)
 
         db.add(Enrollment(
             student_id=student.id,
