@@ -1339,6 +1339,96 @@ function questionFieldsHTML(type, q = {}) {
   return '';
 }
 
+function parsePastedQuestions(text, startOrder) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  const chunks = [];
+  let cur = null;
+  let last = 'text';
+  const close = () => { if (cur) chunks.push(cur); cur = null; };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    let m = line.match(/^(\d+)\s*[.)]\s*(.+)$/);
+    if (m) {
+      close();
+      cur = { text: m[2].trim(), options: [], pairs: [], answer: '', marks: null };
+      last = 'text';
+      continue;
+    }
+    if (!cur) continue;
+
+    m = line.match(/^([A-Za-z])\s*[.)]\s*(.+)$/);
+    if (m) {
+      cur.options.push({ key: m[1].toUpperCase(), text: m[2].trim() });
+      last = 'opt';
+      continue;
+    }
+
+    m = line.match(/^match\s*[:\-]\s*(.+?)\s*=\s*(.+)$/i);
+    if (m) {
+      cur.pairs.push({ left: m[1].trim(), right: m[2].trim() });
+      last = 'pair';
+      continue;
+    }
+
+    m = line.match(/^(?:correct\s+)?(?:answer|ans)\s*[:\-–]\s*(.*)$/i);
+    if (m) { cur.answer = m[1].trim(); last = 'answer'; continue; }
+
+    m = line.match(/^(?:marks?|points?|pts?)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*$/i);
+    if (m) { cur.marks = Number(m[1]); continue; }
+
+    if (last === 'opt' && cur.options.length) cur.options[cur.options.length - 1].text += ' ' + line;
+    else if (last === 'pair' && cur.pairs.length) cur.pairs[cur.pairs.length - 1].right += ' ' + line;
+    else if (last === 'answer') cur.answer += ' ' + line;
+    else cur.text += ' ' + line;
+  }
+  close();
+
+  const questions = [];
+  const problems = [];
+
+  chunks.forEach((q, i) => {
+    const order = startOrder + i;
+    const im = q.text.match(/[\(\[]\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?)\s*[\)\]]\s*$/i);
+    if (im) { q.marks = q.marks || Number(im[1]); q.text = q.text.replace(im[0], '').trim(); }
+
+    const marks = q.marks || 1;
+    const answer = (q.answer || '').trim();
+
+    if (q.options.length >= 2) {
+      let key = answer;
+      const byText = q.options.find((o) => o.text.toLowerCase() === answer.toLowerCase());
+      if (byText) key = byText.key;
+      const valid = q.options.find((o) => o.key.toLowerCase() === key.toLowerCase());
+      if (!valid) problems.push(`Question ${order}: answer "${answer}" doesn't match any option`);
+      questions.push({
+        order, marks, type: 'multiple_choice', text: q.text.trim(),
+        options: q.options,
+        correct_answer: valid ? valid.key : answer.toUpperCase(),
+      });
+    } else if (q.pairs.length >= 2) {
+      questions.push({ order, marks, type: 'matching', text: q.text.trim(), matching_pairs: q.pairs });
+    } else if (/^(true|false|t|f)$/i.test(answer)) {
+      questions.push({
+        order, marks, type: 'true_false', text: q.text.trim(),
+        correct_answer: /^t/i.test(answer) ? 'true' : 'false',
+      });
+    } else if (answer) {
+      questions.push({
+        order, marks, type: 'explain', text: q.text.trim(),
+        marking_guide: answer,
+      });
+    } else {
+      problems.push(`Question ${order}: no "Answer:" line — added as essay with no marking guide`);
+      questions.push({ order, marks, type: 'explain', text: q.text.trim() });
+    }
+  });
+
+  return { questions, problems };
+}
+
 async function renderExamDetail(root, examId) {
   try {
     const [exams, questions, topics] = await Promise.all([
@@ -1461,6 +1551,16 @@ async function renderExamDetail(root, examId) {
       <p class="muted">Grade ${(GRADES.find(([v]) => v === exam.grade_level) || [exam.grade_level, exam.grade_level])[1]}${exam.section ? ' · Section ' + exam.section : ''} · ${exam.date ? exam.date.slice(0,10) : ''} · Total ${exam.total_marks} marks</p>
 
       <div class="card">
+        <h3>Paste questions</h3>
+        <p class="muted">Copy the questions from Word and paste here. Number each question (1. …). Options as A) … B) …, then a line "Answer: B". For true/false write "Answer: True". For an essay, the "Answer:" text becomes the marking guide. Marks: "(2 marks)" at the end of the question, or a line "Marks: 2" (default 1).</p>
+        <textarea id="paste-text" rows="10" placeholder="1. What is 1/2 + 1/4?&#10;A) 1/4&#10;B) 3/4&#10;C) 1&#10;Answer: B&#10;(2 marks)&#10;&#10;2. A half is bigger than a quarter.&#10;Answer: True"></textarea>
+        <div class="toolbar" style="margin-top:10px">
+          <button class="btn" id="paste-add">Add questions</button>
+        </div>
+        <div id="paste-msg" class="msg"></div>
+      </div>
+
+      <div class="card">
         <h3>${editing ? 'Edit question' : 'Add question'}</h3>
         <div id="q-form-wrap">${formHTML()}</div>
       </div>
@@ -1483,6 +1583,22 @@ async function renderExamDetail(root, examId) {
       </div>`;
 
     wireForm();
+
+    $('#paste-add').addEventListener('click', async () => {
+      const msg = $('#paste-msg'); msg.textContent = ''; msg.className = 'msg';
+      const startOrder = questions.length ? Math.max(...questions.map((q) => q.order)) + 1 : 1;
+      const { questions: parsed, problems } = parsePastedQuestions($('#paste-text').value, startOrder);
+      if (!parsed.length) {
+        msg.textContent = 'Nothing recognised — number each question like "1. …"';
+        msg.className = 'msg err';
+        return;
+      }
+      try {
+        await api(`/api/exams/${examId}/questions`, { method: 'POST', body: JSON.stringify(parsed) });
+        alert(`Added ${parsed.length} question(s)` + (problems.length ? `\n\n${problems.join('\n')}` : ''));
+        renderExamDetail(root, examId);
+      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+    });
 
     document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
       editing = questions.find((q) => String(q.id) === b.dataset.edit);
