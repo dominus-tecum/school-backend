@@ -232,6 +232,7 @@ async function renderStudents(root) {
             <label>Gender column<select id="map-gender"></select></label>
             <label>Grade column<select id="map-grade"></select></label>
             <label>Section column<select id="map-section"></select></label>
+            <label>Father's / second name column <span class="muted">(optional)</span><select id="map-second"></select></label>
             <label>Student number column<select id="map-number"></select></label>
             <label>Guardian name column<select id="map-gname"></select></label>
             <label>Guardian phone column<select id="map-gphone"></select></label>
@@ -359,13 +360,16 @@ async function renderStudents(root) {
         const genderIdx = find(/sex|gender|ፆታ/);
         const gradeIdx = find(/grade|class|ክፍል/);
         const sectionIdx = find(/section/);
-        const numIdx = find(/^#|^no\.?$|number|ቁጥር/);
+        const numHard = find(/student\s*(id|no|number)|admission|\bid\b|number/);
+        const numIdx = numHard >= 0 ? numHard : find(/^#|^no\.?$|ቁጥር/);
+        const secondIdx = find(/father|second|middle|surname|last\s*name/);
 
         const fill = (sel, val) => {
           $(sel).innerHTML = '<option value="">— none —</option>' +
             cols.map((c, i) => `<option value="${i}"${i === val ? ' selected' : ''}>${c || ('Column ' + (i + 1))}</option>`).join('');
         };
         fill('#map-name', nameIdx);
+        fill('#map-second', secondIdx);
         fill('#map-gender', genderIdx);
         fill('#map-grade', gradeIdx);
         fill('#map-section', sectionIdx);
@@ -392,6 +396,7 @@ async function renderStudents(root) {
       const val = (sel) => ($(sel).value === '' ? null : Number($(sel).value));
       const mapping = {
         name: val('#map-name'),
+        second_name: val('#map-second'),
         gender: val('#map-gender'),
         grade: val('#map-grade'),
         section: val('#map-section'),

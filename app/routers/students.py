@@ -595,6 +595,7 @@ async def import_students_file(
 
     gender_i, grade_i, section_i = idx("gender"), idx("grade"), idx("section")
     number_i, gname_i, gphone_i = idx("student_number"), idx("guardian_name"), idx("guardian_phone")
+    second_i = idx("second_name")
 
     if parent_password and len(parent_password) < 6:
         raise HTTPException(status_code=422, detail="Parent password must be at least 6 characters")
@@ -616,7 +617,7 @@ async def import_students_file(
                 return ""
             return str(r[j] or "").strip()
 
-        name = cell(name_i)
+        name = " ".join(x for x in (cell(name_i), cell(second_i)) if x)
         if not name:
             continue
 
@@ -660,7 +661,8 @@ async def import_students_file(
         db.add(Enrollment(student_id=student.id, grade_level=grade,
                           academic_year="current", is_current=True))
 
-        g_name, g_phone = cell(gname_i), cell(gphone_i)
+        g_name = cell(gname_i) or cell(second_i)
+        g_phone = cell(gphone_i)
         if g_name and g_phone:
             guardian = Guardian(student_id=student.id, full_name=g_name,
                                 relationship_type="guardian", phone=normalize_phone(g_phone))
