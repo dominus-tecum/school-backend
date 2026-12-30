@@ -1546,6 +1546,9 @@ async function renderExamDetail(root, examId) {
       <div class="toolbar" style="margin-bottom:12px"><a class="small-link" href="#/exams">← All exams</a></div>
       <h2 class="page-title">${exam.subject} — ${exam.term} (${exam.academic_year})</h2>
       <p class="muted">Grade ${(GRADES.find(([v]) => v === exam.grade_level) || [exam.grade_level, exam.grade_level])[1]}${exam.section ? ' · Section ' + exam.section : ''} · ${exam.date ? exam.date.slice(0,10) : ''} · Total ${exam.total_marks} marks</p>
+      <p class="muted">Exam ID: <strong id="exam-id-value">${exam.id}</strong>
+        <button type="button" class="btn secondary small" id="exam-id-copy">Copy ID</button>
+      </p>
 
       <div class="card">
         <h3>Paste questions</h3>
@@ -1580,6 +1583,16 @@ async function renderExamDetail(root, examId) {
       </div>`;
 
     wireForm();
+
+    $('#exam-id-copy').addEventListener('click', async () => {
+      const id = String(exam.id);
+      try {
+        await navigator.clipboard.writeText(id);
+        alert('Exam ID copied: ' + id);
+      } catch (_) {
+        prompt('Copy the exam ID:', id);
+      }
+    });
 
     $('#paste-add').addEventListener('click', async () => {
       const msg = $('#paste-msg'); msg.textContent = ''; msg.className = 'msg';
