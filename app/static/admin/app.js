@@ -2170,23 +2170,47 @@ function closeModal() {
 }
 
 // ---------- Comments ----------
-async function renderComments(root) {
+ async function renderComments(root) {
   try {
     const students = await api('/api/students/');
+
+    const order = GRADES.map(([v]) => v);
+    const pairs = [];
+    students.forEach((s) => {
+      const sec = s.section || '';
+      if (!pairs.some((p) => p.grade === s.grade_level && p.section === sec)) {
+        pairs.push({ grade: s.grade_level, section: sec });
+      }
+    });
+    const grades = [...new Set(pairs.map((p) => p.grade))]
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const gradeLabel = (g) => (GRADES.find(([v]) => v === g) || [g, g])[1];
+
+    const fmtDate = (iso) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear()).slice(-2)}`;
+    };
+
     root.innerHTML = `
       <h2 class="page-title">Comments</h2>
       <div class="card">
         <div class="toolbar">
-          <label>Student
-            <select id="cm-student">
-              ${students.map((s) => `<option value="${s.id}">${s.full_name} (${s.student_number})</option>`).join('')}
-            </select>
-          </label>
-          <button class="btn" id="cm-load">Load comments</button>
+          <label>Grade<select id="cm-grade">${grades.map((g) => `<option value="${g}">${gradeLabel(g)}</option>`).join('')}</select></label>
+          <label>Section<select id="cm-section"></select></label>
         </div>
+        <div id="cm-class" style="margin-top:12px"></div>
       </div>
-      <div class="card">
-        <h3>Write a comment</h3>
+      <div class="card hidden" id="cm-student-card">
+        <div class="toolbar" style="justify-content:space-between">
+          <h3 id="cm-student-title" style="margin:0"></h3>
+          <button type="button" class="btn secondary small" id="cm-close">← Back to class list</button>
+        </div>
+        <div id="cm-list"></div>
+        <hr style="margin:16px 0" />
+        <h4>Write a comment</h4>
         <form id="cm-form">
           <div class="form-row">
             <label style="grid-column: 1 / -1">Comment
@@ -2203,18 +2227,37 @@ async function renderComments(root) {
           <div style="margin-top:14px"><button class="btn" type="submit">Save comment</button></div>
           <div id="cm-msg" class="msg"></div>
         </form>
-      </div>
-      <div class="card">
-        <h3>Comments</h3>
-        <div id="cm-list"></div>
       </div>`;
 
+    let currentStudent = null;
+
+    const renderClass = () => {
+      const grade = $('#cm-grade').value;
+      const section = $('#cm-section').value;
+      const cls = students.filter((s) => s.grade_level === grade && (s.section || '') === section);
+      $('#cm-class').innerHTML = cls.length
+        ? `<div class="toolbar">${cls.map((s) => `<button type="button" class="btn secondary small" data-pick="${s.id}">${s.full_name} (${s.student_number})</button>`).join('')}</div>`
+        : '<p class="muted">No students in this class</p>';
+      document.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+        currentStudent = students.find((s) => String(s.id) === b.dataset.pick);
+        $('#cm-student-card').classList.remove('hidden');
+        $('#cm-student-title').textContent = `${currentStudent.full_name} (${currentStudent.student_number})`;
+        loadComments();
+      }));
+    };
+
+    const fillSections = () => {
+      const grade = $('#cm-grade').value;
+      const secs = pairs.filter((p) => p.grade === grade);
+      $('#cm-section').innerHTML = secs.map((p) => `<option value="${p.section}">${p.section || '—'}</option>`).join('') || '<option value="">—</option>';
+      renderClass();
+    };
+
     const loadComments = async () => {
-      const sid = $('#cm-student').value;
       const listDiv = $('#cm-list');
       listDiv.innerHTML = '<p class="muted">Loading…</p>';
       try {
-        const comments = await api(`/api/students/${sid}/comments`);
+        const comments = await api(`/api/students/${currentStudent.id}/comments`);
         listDiv.innerHTML = comments.length === 0
           ? '<p class="muted">No comments yet</p>'
           : comments.map((c) => `
@@ -2222,7 +2265,7 @@ async function renderComments(root) {
                 <div class="q-head">
                   <div><strong>${c.author_name}</strong>
                     <span class="type-badge type-${c.visibility === 'both' ? 'multiple_choice' : c.visibility === 'parents' ? 'true_false' : 'explain'}">${c.visibility}</span>
-                    <span class="muted">${(c.created_at || '').slice(0, 16).replace('T', ' ')}</span>
+                    <span class="muted">${fmtDate(c.created_at)}</span>
                   </div>
                   <div class="q-actions">
                     <button class="btn small" data-edit="${c.id}">Edit</button>
@@ -2283,15 +2326,17 @@ async function renderComments(root) {
       }
     };
 
-    $('#cm-load').addEventListener('click', loadComments);
+    $('#cm-grade').addEventListener('change', fillSections);
+    $('#cm-section').addEventListener('change', renderClass);
+    $('#cm-close').addEventListener('click', () => { $('#cm-student-card').classList.add('hidden'); });
 
     $('#cm-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (!currentStudent) return;
       const f = new FormData(ev.target);
-      const sid = $('#cm-student').value;
       const msg = $('#cm-msg'); msg.textContent = ''; msg.className = 'msg';
       try {
-        await api(`/api/students/${sid}/comments`, {
+        await api(`/api/students/${currentStudent.id}/comments`, {
           method: 'POST',
           body: JSON.stringify({ body: f.get('body'), visibility: f.get('visibility') }),
         });
@@ -2301,12 +2346,11 @@ async function renderComments(root) {
       } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
     });
 
-    loadComments();
+    fillSections();
   } catch (e) {
     root.innerHTML = `<p class="error">${e.message}</p>`;
   }
 }
-
 
 // ---------- School profile (school admin) ----------
 async function renderSchoolProfile(root) {
