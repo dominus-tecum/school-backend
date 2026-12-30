@@ -530,6 +530,7 @@ def diagnostic(
                 text=q.text,
                 type=q.type.value,
                 marks=q.marks,
+                options=q.options,
                 correct_answer=ca.get("correct_answer"),
                 matching_pairs=ca.get("matching_pairs"),
                 marking_guide=ca.get("marking_guide"),

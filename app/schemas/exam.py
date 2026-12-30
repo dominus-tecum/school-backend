@@ -126,6 +126,7 @@ class MissedQuestion(BaseModel):
     text: str
     type: str
     marks: float
+    options: Optional[list] = None
     correct_answer: Optional[str] = None
     matching_pairs: Optional[list] = None
     marking_guide: Optional[str] = None
