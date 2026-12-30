@@ -218,19 +218,34 @@ async function renderStudents(root) {
     const canManage = currentUser && currentUser.role === 'admin';
     root.innerHTML = `
             <h2 class="page-title">Students</h2>
-      <div class="card${canManage ? '' : ' hidden'}">
-        <h3>Import students (CSV)</h3>
+            <div class="card${canManage ? '' : ' hidden'}">
+        <h3>Import students (Excel / Word / CSV)</h3>
         <div class="toolbar">
-          <input type="file" id="import-csv" accept=".csv,text/csv" />
-          <button class="btn" id="import-btn">Import</button>
-          <button class="btn secondary" id="import-template">Download template</button>
-        </div>
-        <div class="muted" style="margin-top:8px">
-          Columns: student_number, full_name, grade_level, section, gender, guardian_name,
-          guardian_relationship, guardian_phone, guardian_email, emergency_contact_name,
-          emergency_contact_phone, parent_username, parent_password
+          <input type="file" id="import-file" accept=".csv,.xlsx,.xlsm,.docx" />
+          <button class="btn" id="import-preview-btn">Read file</button>
         </div>
         <div id="import-msg" class="msg"></div>
+        <div id="import-map" class="hidden">
+          <p class="muted" id="import-note"></p>
+          <div class="form-row">
+            <label>Student name column<select id="map-name"></select></label>
+            <label>Gender column<select id="map-gender"></select></label>
+            <label>Grade column<select id="map-grade"></select></label>
+            <label>Section column<select id="map-section"></select></label>
+            <label>Student number column<select id="map-number"></select></label>
+            <label>Guardian name column<select id="map-gname"></select></label>
+            <label>Guardian phone column<select id="map-gphone"></select></label>
+          </div>
+          <div class="form-row" style="margin-top:10px">
+            <label>Default grade <span class="muted">(if no grade column)</span>
+              <select id="map-grade-default"><option value="">— not used —</option>${gradeOptions('grade_1')}</select>
+            </label>
+            <label>Default section <span class="muted">(if no section column)</span><input id="map-section-default" placeholder="A" /></label>
+            <label>Initial parent password <span class="muted">(optional)</span><input id="map-parent-password" placeholder="min 6 characters" /></label>
+          </div>
+          <div style="margin-top:10px"><button class="btn" id="import-commit-btn">Import students</button></div>
+          <div id="import-preview-table" style="margin-top:10px"></div>
+        </div>
       </div>
         <div class="card${canManage ? '' : ' hidden'}">
         <h3>Add student</h3>
@@ -309,29 +324,16 @@ async function renderStudents(root) {
       } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
     });
 
-    $('#import-template').addEventListener('click', () => {
-      const csv = 'student_number,full_name,grade_level,section,gender,guardian_name,guardian_relationship,guardian_phone,guardian_email,emergency_contact_name,emergency_contact_phone,parent_username,parent_password\n'
-        + 'S001,Abebe Kebede,grade_5,A,male,Kebede Tadesse,father,0911234567,,Kebede Tadesse,0911223344,parent-kebede,parent123\n';
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'students-template.csv';
-      a.click();
-      URL.revokeObjectURL(a.href);
-    });
-
-    $('#import-btn').addEventListener('click', async () => {
-      const input = $('#import-csv');
-      const msg2 = $('#import-msg');
-      msg2.textContent = ''; msg2.className = 'msg';
-      if (!input.files || !input.files[0]) {
-        msg2.textContent = 'Choose a CSV file first'; msg2.className = 'msg err'; return;
-      }
+        $('#import-preview-btn').addEventListener('click', async () => {
+      const input = $('#import-file');
+      const msg = $('#import-msg');
+      msg.textContent = ''; msg.className = 'msg';
+      if (!input.files || !input.files[0]) { msg.textContent = 'Choose a file first'; msg.className = 'msg err'; return; }
       const fd = new FormData();
       fd.append('file', input.files[0]);
-      msg2.textContent = 'Importing…';
+      msg.textContent = 'Reading file…';
       try {
-        const res = await fetch(`${API_PREFIX}/api/students/import`, {
+        const res = await fetch(`${API_PREFIX}/api/students/import-file`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${getToken()}` },
           body: fd,
@@ -340,12 +342,86 @@ async function renderStudents(root) {
         try { data = await res.json(); } catch (_) {}
         if (!res.ok) throw new Error((data && data.detail) || res.statusText);
 
-        let text = `Imported ${data.created} student(s), skipped ${data.skipped}`;
-        if (data.errors && data.errors.length) text += `, ${data.errors.length} error(s)`;
-        alert(text + (data.errors && data.errors.length ? '\n\n' + data.errors.join('\n') : ''));
+        const cols = data.columns || [];
+        const lower = cols.map((c) => String(c || '').toLowerCase());
+        const find = (re, skip) => {
+          for (let i = 0; i < cols.length; i++) {
+            if (skip && skip.includes(i)) continue;
+            if (re.test(lower[i])) return i;
+          }
+          return -1;
+        };
+        const gPhone = find(/phone|ስልክ/);
+        const gName = find(/guardian|parent|አሳዳጊ/);
+        const skipIdx = [gPhone, gName].filter((i) => i >= 0);
+        let nameIdx = find(/full\s*name|student\s*name|^name$|^ስም$/, skipIdx);
+        if (nameIdx < 0) nameIdx = find(/name|ስም/, skipIdx);
+        const genderIdx = find(/sex|gender|ፆታ/);
+        const gradeIdx = find(/grade|class|ክፍል/);
+        const sectionIdx = find(/section/);
+        const numIdx = find(/^#|^no\.?$|number|ቁጥር/);
+
+        const fill = (sel, val) => {
+          $(sel).innerHTML = '<option value="">— none —</option>' +
+            cols.map((c, i) => `<option value="${i}"${i === val ? ' selected' : ''}>${c || ('Column ' + (i + 1))}</option>`).join('');
+        };
+        fill('#map-name', nameIdx);
+        fill('#map-gender', genderIdx);
+        fill('#map-grade', gradeIdx);
+        fill('#map-section', sectionIdx);
+        fill('#map-number', numIdx);
+        fill('#map-gname', gName);
+        fill('#map-gphone', gPhone);
+
+        $('#import-note').textContent = `${data.row_count} data row(s) found in ${data.note}.`;
+        $('#import-preview-table').innerHTML = `
+          <table>
+            <thead><tr>${cols.map((c) => `<th>${c || ''}</th>`).join('')}</tr></thead>
+            <tbody>${(data.sample_rows || []).map((r) => `<tr>${cols.map((_, i) => `<td>${r[i] == null ? '' : r[i]}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>`;
+        show($('#import-map'));
+        msg.textContent = 'Check the column mapping below, then press Import students.';
+      } catch (e) {
+        msg.textContent = e.message; msg.className = 'msg err';
+      }
+    });
+
+    $('#import-commit-btn').addEventListener('click', async () => {
+      const input = $('#import-file');
+      const msg = $('#import-msg');
+      const val = (sel) => ($(sel).value === '' ? null : Number($(sel).value));
+      const mapping = {
+        name: val('#map-name'),
+        gender: val('#map-gender'),
+        grade: val('#map-grade'),
+        section: val('#map-section'),
+        student_number: val('#map-number'),
+        guardian_name: val('#map-gname'),
+        guardian_phone: val('#map-gphone'),
+      };
+      if (mapping.name === null) { msg.textContent = 'Choose the column that holds the student name'; msg.className = 'msg err'; return; }
+      const fd = new FormData();
+      fd.append('file', input.files[0]);
+      fd.append('mapping', JSON.stringify(mapping));
+      fd.append('grade_default', $('#map-grade-default').value || '');
+      fd.append('section_default', $('#map-section-default').value || '');
+      const pw = $('#map-parent-password').value.trim();
+      if (pw) fd.append('parent_password', pw);
+      msg.textContent = 'Importing…';
+      try {
+        const res = await fetch(`${API_PREFIX}/api/students/import-file`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body: fd,
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok) throw new Error((data && data.detail) || res.statusText);
+        alert(`Imported ${data.created} student(s), skipped ${data.skipped}` +
+          (data.errors && data.errors.length ? `\n\n${data.errors.join('\n')}` : ''));
         renderStudents(root);
       } catch (e) {
-        msg2.textContent = e.message; msg2.className = 'msg err';
+        msg.textContent = e.message; msg.className = 'msg err';
       }
     });
 
@@ -874,9 +950,9 @@ async function renderAttendance(root) {
     </div>
     <div class="card hidden" id="att-mark-card">
       <h3>Mark attendance</h3>
-      <p class="muted">Tick the students who are absent — everyone else is marked present.</p>
+      <p class="muted">Everyone is Present by default — change only the students who are absent, late or excused.</p>
       <table>
-        <thead><tr><th>Student</th><th>Absent</th></tr></thead>
+        <thead><tr><th>Student</th><th>Status</th></tr></thead>
         <tbody id="att-tbody"></tbody>
       </table>
       <div style="margin-top:14px"><button class="btn" id="att-save">Save attendance</button></div>
@@ -906,7 +982,12 @@ async function renderAttendance(root) {
         <tr>
           <td>${s.full_name} <span class="muted">(${s.student_number})</span></td>
           <td>
-            <input type="checkbox" data-student="${s.id}"${statusByStudent[s.id] === 'absent' ? ' checked' : ''} />
+            <select data-student="${s.id}">
+              <option value="present"${(statusByStudent[s.id] || 'present') === 'present' ? ' selected' : ''}>Present</option>
+              <option value="absent"${statusByStudent[s.id] === 'absent' ? ' selected' : ''}>Absent</option>
+              <option value="late"${statusByStudent[s.id] === 'late' ? ' selected' : ''}>Late</option>
+              <option value="excused"${statusByStudent[s.id] === 'excused' ? ' selected' : ''}>Excused</option>
+            </select>
           </td>
         </tr>`).join('');
       show($('#att-mark-card'));
@@ -921,9 +1002,9 @@ async function renderAttendance(root) {
     const grade = $('#att-grade').value;
     const section = $('#att-section').value.trim() || null;
     const date = $('#att-date').value;
-    const entries = [...document.querySelectorAll('#att-tbody input[type=checkbox]')].map((cb) => ({
-      student_id: Number(cb.dataset.student),
-      status: cb.checked ? 'absent' : 'present',
+    const entries = [...document.querySelectorAll('#att-tbody select')].map((sel) => ({
+      student_id: Number(sel.dataset.student),
+      status: sel.value,
     }));
     const msg = $('#att-msg'); msg.textContent = ''; msg.className = 'msg';
     try {

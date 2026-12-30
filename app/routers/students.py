@@ -2,9 +2,10 @@ from sqlalchemy import and_, or_
 from app.models.staff import Staff, ClassAssignment
 import csv
 import io
+import json
 import re
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -504,5 +505,175 @@ async def import_students(
 
         db.commit()
     return {"created": created, "skipped": skipped, "errors": errors}
+
+
+def _read_upload_table(filename: str, content: bytes):
+    """Read a .csv / .xlsx / .docx table into rows of strings."""
+    name = (filename or "").lower()
+    if name.endswith(".xlsx") or name.endswith(".xlsm"):
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+        ws = wb.worksheets[0]
+        rows = [["" if c is None else str(c).strip() for c in r]
+                for r in ws.iter_rows(values_only=True)]
+        return rows, f"Excel sheet '{ws.title}'"
+    if name.endswith(".docx"):
+        from docx import Document
+        doc = Document(io.BytesIO(content))
+        if not doc.tables:
+            return [], "no table found in the Word file"
+        t = doc.tables[0]
+        rows = [[c.text.strip() for c in r.cells] for r in t.rows]
+        return rows, "Word table"
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("latin-1")
+    return [list(r) for r in csv.reader(io.StringIO(text))], "CSV"
+
+
+def _parse_grade_value(v):
+    v = (v or "").strip().lower().replace(" ", "_")
+    if not v:
+        return None
+    if v.isdigit():
+        v = f"grade_{v}"
+    try:
+        return GradeLevel(v)
+    except ValueError:
+        return None
+
+
+@router.post("/import-file")
+async def import_students_file(
+    file: UploadFile = File(...),
+    mapping: str = Form(None),
+    grade_default: str = Form(None),
+    section_default: str = Form(None),
+    parent_password: str = Form(None),
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """Upload an Excel / Word / CSV student list.
+
+    Called without `mapping` -> returns the columns + sample rows (preview).
+    Called with `mapping` (JSON of column indexes) -> creates the students.
+    """
+    content = await file.read()
+    rows, note = _read_upload_table(file.filename, content)
+    rows = [r for r in rows if any(str(c or "").strip() for c in r)]
+    if not rows:
+        raise HTTPException(status_code=422, detail=f"No rows found ({note})")
+
+    if not mapping:
+        return {
+            "mode": "preview",
+            "note": note,
+            "columns": [str(c) for c in rows[0]],
+            "row_count": len(rows) - 1,
+            "sample_rows": rows[1:6],
+        }
+
+    try:
+        m = json.loads(mapping)
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid column mapping")
+
+    def idx(key):
+        v = m.get(key)
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v >= 0 else None
+
+    name_i = idx("name")
+    if name_i is None:
+        raise HTTPException(status_code=422, detail="Choose the column that holds the student name")
+
+    gender_i, grade_i, section_i = idx("gender"), idx("grade"), idx("section")
+    number_i, gname_i, gphone_i = idx("student_number"), idx("guardian_name"), idx("guardian_phone")
+
+    if parent_password and len(parent_password) < 6:
+        raise HTTPException(status_code=422, detail="Parent password must be at least 6 characters")
+
+    existing_nums = {r[0] for r in db.query(Student.student_number).filter(
+        Student.school_id == school.id).all()}
+    max_num = 0
+    for n in existing_nums:
+        mm = re.search(r"(\d+)\s*$", n or "")
+        if mm:
+            max_num = max(max_num, int(mm.group(1)))
+
+    created = skipped = 0
+    errors = []
+
+    for i, r in enumerate(rows[1:], start=2):
+        def cell(j):
+            if j is None or j >= len(r):
+                return ""
+            return str(r[j] or "").strip()
+
+        name = cell(name_i)
+        if not name:
+            continue
+
+        grade = _parse_grade_value(cell(grade_i)) or _parse_grade_value(grade_default)
+        if not grade:
+            errors.append(f"Row {i}: no grade (map the grade column or pick a default grade)")
+            continue
+        section = cell(section_i) or (section_default or "").strip() or None
+
+        num = cell(number_i)
+        if not num or num in existing_nums:
+            while True:
+                max_num += 1
+                candidate = f"S{max_num:03d}"
+                if candidate not in existing_nums:
+                    num = candidate
+                    break
+
+        dup = db.query(Student).filter(
+            Student.school_id == school.id, Student.full_name == name,
+            Student.grade_level == grade, Student.section == section,
+        ).first()
+        if dup:
+            skipped += 1
+            continue
+
+        g_raw = cell(gender_i).lower()
+        gender = None
+        if g_raw:
+            if g_raw in ("m", "male", "boy", "ወንድ") or g_raw.startswith("m"):
+                gender = "male"
+            elif g_raw in ("f", "female", "girl", "ሴት") or g_raw.startswith("f"):
+                gender = "female"
+
+        student = Student(
+            school_id=school.id, student_number=num, full_name=name, gender=gender,
+            grade_level=grade, section=section,
+        )
+        db.add(student)
+        db.flush()
+        db.add(Enrollment(student_id=student.id, grade_level=grade,
+                          academic_year="current", is_current=True))
+
+        g_name, g_phone = cell(gname_i), cell(gphone_i)
+        if g_name and g_phone:
+            guardian = Guardian(student_id=student.id, full_name=g_name,
+                                relationship_type="guardian", phone=normalize_phone(g_phone))
+            db.add(guardian)
+            db.flush()
+            if parent_password:
+                _link_parent_account(db, school.id, guardian,
+                                     f"parent-{num.lower()}", parent_password)
+
+        existing_nums.add(num)
+        created += 1
+
+    db.commit()
+    return {"mode": "done", "created": created, "skipped": skipped, "errors": errors}
 
 
