@@ -277,11 +277,15 @@ async function renderStudents(root) {
       </div>
       <div class="card">
         <h3>All students (${students.length})</h3>
+        ${canManage ? `<div class="toolbar" style="margin-bottom:8px">
+          <button type="button" class="btn danger small" id="stu-del-selected">Delete selected</button>
+        </div>` : ''}
         <table>
-          <thead><tr><th>#</th><th>Student no.</th><th>Name</th><th>Grade</th><th>Section</th><th>Guardian</th><th>Active</th>${canManage ? '<th>Actions</th>' : ''}</tr></thead>
+          <thead><tr>${canManage ? '<th><input type="checkbox" id="sel-all" /></th>' : ''}<th>#</th><th>Student no.</th><th>Name</th><th>Grade</th><th>Section</th><th>Guardian</th><th>Active</th>${canManage ? '<th>Actions</th>' : ''}</tr></thead>
           <tbody>
             ${students.map((s) => `
               <tr>
+                ${canManage ? `<td><input type="checkbox" class="stu-sel" data-id="${s.id}" /></td>` : ''}
                 <td>${s.id}</td><td>${s.student_number}</td><td>${s.full_name}</td>
                 <td>${(GRADES.find(([v]) => v === s.grade_level) || [s.grade_level, s.grade_level])[1]}</td>
                 <td>${s.section || '—'}</td>
@@ -292,8 +296,9 @@ async function renderStudents(root) {
                   ${s.is_active
                     ? `<button class="btn danger small" data-deactivate="${s.id}">Deactivate</button>`
                     : `<button class="btn small" data-activate="${s.id}">Activate</button>`}
+                  <button class="btn danger small" data-del-student="${s.id}">Delete</button>
                 </td>` : ''}
-              </tr>`).join('') || `<tr><td colspan="${canManage ? 8 : 7}" class="muted">No students yet</td></tr>`}
+              </tr>`).join('') || `<tr><td colspan="${canManage ? 9 : 8}" class="muted">No students yet</td></tr>`}
           </tbody>
         </table>
       </div>`;
@@ -632,8 +637,44 @@ async function renderStudents(root) {
           body: JSON.stringify({ is_active: true }),
         });
         renderStudents(root);
+            } catch (e) { alert(e.message); }
+    }));
+
+    document.querySelectorAll('[data-del-student]').forEach((b) => b.addEventListener('click', async () => {
+      const s = students.find((x) => String(x.id) === b.dataset.delStudent);
+      if (!s) return;
+      if (!confirm(`Delete ${s.full_name} permanently?\n\nTheir guardians, attendance, comments and scores will also be deleted.`)) return;
+      try {
+        const r = await api('/api/students/bulk-delete', {
+          method: 'POST',
+          body: JSON.stringify({ student_ids: [s.id] }),
+        });
+        if (r.failed && r.failed.length) alert('Could not delete — the student has linked records.');
+        renderStudents(root);
       } catch (e) { alert(e.message); }
     }));
+
+    if ($('#sel-all')) {
+      $('#sel-all').addEventListener('change', (ev) => {
+        document.querySelectorAll('.stu-sel').forEach((cb) => { cb.checked = ev.target.checked; });
+      });
+    }
+
+    if ($('#stu-del-selected')) {
+      $('#stu-del-selected').addEventListener('click', async () => {
+        const ids = [...document.querySelectorAll('.stu-sel:checked')].map((cb) => Number(cb.dataset.id));
+        if (!ids.length) { alert('Tick the students you want to delete first.'); return; }
+        if (!confirm(`Delete ${ids.length} student(s) permanently?\n\nTheir guardians, attendance, comments and scores will also be deleted.`)) return;
+        try {
+          const r = await api('/api/students/bulk-delete', {
+            method: 'POST',
+            body: JSON.stringify({ student_ids: ids }),
+          });
+          if (r.failed && r.failed.length) alert(`${r.deleted} deleted — ${r.failed.length} could not be deleted (linked records).`);
+          renderStudents(root);
+        } catch (e) { alert(e.message); }
+      });
+    }
 
     document.querySelectorAll('[data-emergency]').forEach((b) => b.addEventListener('click', () => {
       const s = students.find((x) => String(x.id) === b.dataset.emergency);

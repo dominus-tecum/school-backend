@@ -31,6 +31,13 @@ from app.utils.phone import normalize_phone
 from app.utils.security import hash_password
 from app.utils.storage import upload_file, delete_file
 
+from pydantic import BaseModel
+
+
+class StudentBulkDelete(BaseModel):
+    student_ids: list[int]
+
+
 router = APIRouter()
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/jpg"}
@@ -675,7 +682,32 @@ async def import_students_file(
         existing_nums.add(num)
         created += 1
 
-    db.commit()
+        db.commit()
     return {"mode": "done", "created": created, "skipped": skipped, "errors": errors}
 
+
+@router.post("/bulk-delete")
+def bulk_delete_students(
+    payload: StudentBulkDelete,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """Permanently delete the given students of this school."""
+    ids = payload.student_ids or []
+    students = db.query(Student).filter(
+        Student.id.in_(ids), Student.school_id == school.id
+    ).all()
+    deleted = 0
+    failed = []
+    for s in students:
+        try:
+            db.delete(s)
+            db.commit()
+            deleted += 1
+        except Exception:
+            db.rollback()
+            failed.append(s.id)
+    return {"deleted": deleted, "failed": failed}
 
