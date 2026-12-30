@@ -10,6 +10,8 @@ class StaffCreate(BaseModel):
     position: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
 
 
 class StaffResponse(BaseModel):
@@ -20,6 +22,7 @@ class StaffResponse(BaseModel):
     position: Optional[str]
     phone: Optional[str]
     email: Optional[str]
+    user_id: Optional[int] = None
     is_active: bool
 
     class Config:
@@ -140,4 +143,6 @@ class StaffUpdate(BaseModel):
     email: Optional[str] = None
     employee_number: Optional[str] = None
     user_id: Optional[int] = None
-    is_active: Optional[bool] = None    
+    is_active: Optional[bool] = None
+    username: Optional[str] = None
+    password: Optional[str] = None   

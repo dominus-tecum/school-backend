@@ -32,8 +32,33 @@ from app.schemas.staff import (
     LeaveReview,
 )
 from app.utils.phone import normalize_phone
+from app.utils.security import hash_password
 
 router = APIRouter()
+
+
+def _create_teacher_login(db: Session, school_id: int, staff: Staff,
+                          username: str, password: str, role=UserRole.TEACHER):
+    """Create the user account for this staff member and link it."""
+    username = (username or "").strip()
+    if not username:
+        return None
+    if not password or len(password) < 6:
+        raise HTTPException(status_code=422, detail="Initial password must be at least 6 characters")
+    if db.query(User).filter(User.username == username).first():
+        raise HTTPException(status_code=422, detail=f"Username '{username}' is already taken")
+    user = User(
+        school_id=school_id,
+        username=username,
+        full_name=staff.full_name,
+        hashed_password=hash_password(password),
+        role=role,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    staff.user_id = user.id
+    return user
 
 
 # ---------- staff CRUD ----------
@@ -55,6 +80,9 @@ def create_staff(
         email=payload.email,
     )
     db.add(staff)
+    db.flush()
+    if payload.username:
+        _create_teacher_login(db, school.id, staff, payload.username, payload.password)
     db.commit()
     db.refresh(staff)
     return staff
@@ -458,10 +486,14 @@ def update_staff(
     if not staff:
         raise HTTPException(status_code=404, detail="Staff not found")
     data = payload.model_dump(exclude_unset=True)
+    new_username = data.pop("username", None)
+    new_password = data.pop("password", None)
     if data.get("phone"):
         data["phone"] = normalize_phone(data["phone"])
     for field, value in data.items():
         setattr(staff, field, value)
+    if new_username and not staff.user_id:
+        _create_teacher_login(db, school.id, staff, new_username, new_password)
     db.commit()
     db.refresh(staff)
     return staff

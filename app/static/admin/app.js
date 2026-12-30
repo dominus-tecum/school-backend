@@ -758,6 +758,8 @@ async function renderStaff(root) {
             <label>Position<input name="position" placeholder="teacher" /></label>
             <label>Phone<input name="phone" placeholder="0911222333" /></label>
             <label>Email<input name="email" type="email" /></label>
+            <label>Username<input name="username" placeholder="teacher-alemu" /></label>
+            <label>Initial password<input name="password" placeholder="min 6 characters" /></label>
           </div>
           <div style="margin-top:14px"><button class="btn" type="submit">Create staff</button></div>
           <div id="staff-msg" class="msg"></div>
@@ -833,6 +835,8 @@ async function renderStaff(root) {
           position: f.get('position') || null,
           phone: f.get('phone') || null,
           email: f.get('email') || null,
+          username: f.get('username') || null,
+          password: f.get('password') || null,
         })});
         msg.textContent = 'Staff created';
         renderStaff(root);
@@ -922,13 +926,17 @@ async function renderStaff(root) {
             <label>Position<input name="position" value="${s.position || ''}" /></label>
             <label>Phone<input name="phone" value="${s.phone || ''}" /></label>
             <label>Email<input name="email" type="email" value="${s.email || ''}" /></label>
-            <label>Linked user
-              <select name="user_id">
-                <option value="">— none —</option>
-                ${userOptions}
-              </select>
-            </label>
-          </div>
+        const uid = f.get('user_id');
+        const body = {
+          employee_number: f.get('employee_number'),
+          full_name: f.get('full_name'),
+          position: f.get('position') || null,
+          phone: f.get('phone') || null,
+          email: f.get('email') || null,
+          user_id: uid ? Number(uid) : null,
+          username: f.get('username') || null,
+          password: f.get('password') || null,
+        };
           <div class="modal-actions">
             <button type="button" class="btn secondary" id="edit-cancel">Cancel</button>
             <button type="submit" class="btn">Save changes</button>
