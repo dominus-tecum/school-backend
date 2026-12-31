@@ -177,7 +177,7 @@ def list_students(
     school: School = Depends(get_current_school),
     db: Session = Depends(get_db),
 ):
-    q = db.query(Student).filter(Student.school_id == school.id)
+    q = db.query(Student).filter(Student.school_id == school.id).order_by(Student.full_name)
 
     if current_user.role == UserRole.TEACHER:
         pairs = _teacher_class_pairs(db, school.id, current_user.id)

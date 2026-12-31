@@ -418,7 +418,9 @@ def exam_results(
     gl = _grade_enum(exam.grade_level)
     if gl is not None:
         sq = sq.filter(Student.grade_level == gl)
-        students = sq.all()
+    if exam.section:
+        sq = sq.filter(Student.section == exam.section)
+    students = sq.order_by(Student.full_name).all()
     if current_user.role == UserRole.TEACHER:
         students = [
             s for s in students
@@ -431,6 +433,8 @@ def exam_results(
             StudentScore.student_id == st.id,
             Question.exam_id == exam.id,
         ).with_entities(StudentScore.marks_awarded).all()
+        if not obtained:
+            continue  # not marked yet — no score to show
         obt = sum(r[0] or 0 for r in obtained)
         pct = (obt / exam.total_marks * 100) if exam.total_marks else 0
         rows.append({

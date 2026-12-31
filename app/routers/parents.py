@@ -96,9 +96,9 @@ def child_exams(
                 StudentScore.student_id == student.id,
                 Question.exam_id == exam.id,
             ).with_entities(StudentScore.marks_awarded).all()
-            obtained = round(sum(r[0] or 0 for r in rows), 2)
-            pct = round((obtained / exam.total_marks * 100) if exam.total_marks else 0, 2)
-
+            if rows:  # only when the teacher has actually marked it
+                obtained = round(sum(r[0] or 0 for r in rows), 2)
+                pct = round((obtained / exam.total_marks * 100) if exam.total_marks else 0, 2)
         out.append(ChildExamResponse(
             id=exam.id, subject=exam.subject, term=exam.term,
             academic_year=exam.academic_year, date=exam.date,
