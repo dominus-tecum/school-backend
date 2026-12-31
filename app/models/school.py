@@ -15,10 +15,16 @@ class School(Base):
     phone = Column(String(20), nullable=True)
     email = Column(String(200), nullable=True)
     logo_url = Column(String(500), nullable=True)
+    chapa_secret_key = Column(String(255), nullable=True)
+    chapa_webhook_secret = Column(String(255), nullable=True)
     language_default = Column(String(10), default="en")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    @property
+    def chapa_configured(self) -> bool:
+        return bool(self.chapa_secret_key)
 
     subscription = relationship(
         "Subscription", back_populates="school", uselist=False, cascade="all, delete-orphan"

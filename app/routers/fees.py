@@ -407,8 +407,9 @@ def init_chapa(
     if balance <= 0:
         raise HTTPException(status_code=409, detail="Nothing to pay")
 
-    if not settings.CHAPA_SECRET_KEY:
-        raise HTTPException(status_code=503, detail="Payment is not configured")
+    if not school.chapa_secret_key:
+        raise HTTPException(status_code=503,
+                            detail="This school has not set up online payment yet")
 
     guardian = db.query(Guardian).filter(
         Guardian.user_id == current_user.id,
@@ -439,6 +440,7 @@ def init_chapa(
 
     try:
         checkout_url = chapa.initialize_transaction(
+            secret_key=school.chapa_secret_key,
             tx_ref=tx_ref,
             amount=float(balance),
             email=email,
@@ -507,8 +509,11 @@ def verify_payment(
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     if pay.status != "success":
+        if not school.chapa_secret_key:
+            raise HTTPException(status_code=503,
+                                detail="This school has not set up online payment yet")
         try:
-            data = chapa.verify_transaction(tx_ref)
+            data = chapa.verify_transaction(tx_ref, school.chapa_secret_key)
         except chapa.ChapaError as e:
             raise HTTPException(status_code=502, detail=str(e))
         _apply_chapa_result(db, pay, data)
@@ -525,8 +530,6 @@ def verify_payment(
 async def chapa_webhook(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
     signature = request.headers.get("x-chapa-signature", "")
-    if not chapa.verify_webhook(body, signature):
-        raise HTTPException(status_code=401, detail="Invalid signature")
 
     try:
         event = json.loads(body.decode("utf-8") or "{}")
@@ -541,9 +544,16 @@ async def chapa_webhook(request: Request, db: Session = Depends(get_db)):
     if not pay:
         return {"received": True}
 
-    if pay.status != "success":
+    payer_school = db.query(School).filter(School.id == pay.school_id).first()
+    secret = ""
+    if payer_school:
+        secret = payer_school.chapa_webhook_secret or payer_school.chapa_secret_key or ""
+    if not chapa.verify_webhook(body, signature, secret):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+
+    if pay.status != "success" and payer_school and payer_school.chapa_secret_key:
         try:
-            data = chapa.verify_transaction(tx_ref)
+            data = chapa.verify_transaction(tx_ref, payer_school.chapa_secret_key)
             _apply_chapa_result(db, pay, data)
         except chapa.ChapaError:
             pass  # Chapa retries; we'll confirm on the next callback or via /verify

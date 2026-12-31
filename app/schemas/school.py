@@ -17,6 +17,8 @@ class SchoolUpdate(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     logo_url: Optional[str] = None
+    chapa_secret_key: Optional[str] = None
+    chapa_webhook_secret: Optional[str] = None
 
 
 class SchoolResponse(BaseModel):
@@ -52,6 +54,7 @@ class SchoolMeResponse(BaseModel):
     email: Optional[str]
     logo_url: Optional[str]
     language_default: str
+    chapa_configured: bool = False
 
     class Config:
         from_attributes = True

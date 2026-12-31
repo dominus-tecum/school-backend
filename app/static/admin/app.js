@@ -2515,6 +2515,13 @@ async function renderSchoolProfile(root) {
             <label>Email<input name="email" type="email" value="${school.email || ''}" /></label>
             <label>Logo URL<input name="logo_url" value="${school.logo_url || ''}" placeholder="https://..." /></label>
           </div>
+          <hr style="margin:16px 0" />
+          <h4>Online payment (Chapa)</h4>
+          <p class="muted">${school.chapa_configured ? 'Chapa is configured ✓' : 'Not configured — parents cannot pay online yet.'} Keys come from your own Chapa dashboard: Settings → API (Secret key) and Settings → Webhooks (Secret hash).</p>
+          <div class="form-row">
+            <label>Chapa Secret key<input name="chapa_secret_key" type="password" placeholder="${school.chapa_configured ? 'leave blank to keep the current key' : 'CHASECK-…'}" /></label>
+            <label>Chapa Webhook secret<input name="chapa_webhook_secret" type="password" placeholder="the secret hash you set in Chapa → Webhooks" /></label>
+          </div>
           <div class="muted" style="margin-top:10px">
             School code: <strong>${school.code}</strong> — fixed, cannot be changed.
           </div>
@@ -2539,15 +2546,20 @@ async function renderSchoolProfile(root) {
       const f = new FormData(ev.target);
       const msg = $('#school-profile-msg'); msg.textContent = ''; msg.className = 'msg';
       try {
+        const body = {
+          name: f.get('name'),
+          address: f.get('address') || null,
+          phone: f.get('phone') || null,
+          email: f.get('email') || null,
+          logo_url: f.get('logo_url') || null,
+        };
+        const ck = (f.get('chapa_secret_key') || '').trim();
+        const cw = (f.get('chapa_webhook_secret') || '').trim();
+        if (ck) body.chapa_secret_key = ck;
+        if (cw) body.chapa_webhook_secret = cw;
         const updated = await api(`/api/schools/${school.id}`, {
           method: 'PUT',
-          body: JSON.stringify({
-            name: f.get('name'),
-            address: f.get('address') || null,
-            phone: f.get('phone') || null,
-            email: f.get('email') || null,
-            logo_url: f.get('logo_url') || null,
-          }),
+          body: JSON.stringify(body),
         });
                 currentSchool = updated;
         localStorage.setItem('school', JSON.stringify(updated));
@@ -2566,7 +2578,7 @@ async function renderSchoolProfile(root) {
       const fd = new FormData();
       fd.append('file', input.files[0]);
       try {
-        const res = await fetch(`/api/schools/${school.id}/logo`, {
+        const res = await fetch(`${API_PREFIX}/api/schools/${school.id}/logo`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${getToken()}` },
           body: fd,
