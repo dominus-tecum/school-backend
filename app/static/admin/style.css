@@ -112,3 +112,5 @@ th { background: #f7f9fc; font-weight: 600; color: #45536b; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 .btn-danger { background: #c0392b; }
 .btn-danger:hover { background: #a93226; }
+.btn.danger { background: #c0392b; }
+.btn.danger:hover { background: #a93226; }
