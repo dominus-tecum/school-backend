@@ -49,5 +49,25 @@ def change_credentials(
     if not changed:
         raise HTTPException(status_code=400, detail="Type a new username or a new password")
 
-    db.commit()
+        db.commit()
     return {"message": "Saved", "username": current_user.username}
+
+
+class EmailUpdate(BaseModel):
+    email: str
+
+
+@router.post("/me/email")
+def set_my_email(
+    payload: EmailUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Save the logged-in user's email (Chapa needs it for the payment receipt)."""
+    email = (payload.email or "").strip().lower()
+    if (not email or " " in email or "@" not in email
+            or "." not in email.rsplit("@", 1)[-1]):
+        raise HTTPException(status_code=422, detail="Enter a valid email address")
+    current_user.email = email
+    db.commit()
+    return {"email": email}
