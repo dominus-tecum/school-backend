@@ -449,6 +449,22 @@ def exam_results(
 
 
 # ---------- Diagnostic (parent-gated by release date) ----------
+@router.delete("/{exam_id}")
+def delete_exam(
+    exam_id: int,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    school: School = Depends(get_current_school),
+    db: Session = Depends(get_db),
+):
+    """Permanently delete an exam together with its questions and scores."""
+    exam = db.query(Exam).filter(Exam.id == exam_id, Exam.school_id == school.id).first()
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    db.delete(exam)
+    db.commit()
+    return {"message": "Exam deleted"}
+
+
 @router.get("/{exam_id}/diagnostic/{student_id}", response_model=DiagnosticResponse)
 def diagnostic(
     exam_id: int,

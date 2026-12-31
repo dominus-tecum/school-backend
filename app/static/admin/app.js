@@ -1678,7 +1678,10 @@ async function renderExamDetail(root, examId) {
     }
 
     root.innerHTML = `
-      <div class="toolbar" style="margin-bottom:12px"><a class="small-link" href="#/exams">← All exams</a></div>
+        <div class="toolbar" style="margin-bottom:12px">
+        <a class="small-link" href="#/exams">← All exams</a>
+        ${(currentUser && currentUser.role === 'admin') ? `<button type="button" class="btn danger small" id="exam-delete" style="margin-left:auto">Delete exam</button>` : ''}
+      </div>
       <h2 class="page-title">${exam.subject} — ${exam.term} (${exam.academic_year})</h2>
       <p class="muted">Grade ${(GRADES.find(([v]) => v === exam.grade_level) || [exam.grade_level, exam.grade_level])[1]}${exam.section ? ' · Section ' + exam.section : ''} · ${exam.date ? exam.date.slice(0,10) : ''} · Total ${exam.total_marks} marks</p>
       <p class="muted">Exam ID: <strong id="exam-id-value">${exam.id}</strong>
@@ -1718,6 +1721,16 @@ async function renderExamDetail(root, examId) {
       </div>`;
 
     wireForm();
+
+    if ($('#exam-delete')) {
+      $('#exam-delete').addEventListener('click', async () => {
+        if (!confirm(`Delete this exam (${exam.subject} — ${exam.term}) permanently?\n\nAll its questions, scores and results will be deleted.`)) return;
+        try {
+          await api(`/api/exams/${examId}`, { method: 'DELETE' });
+          location.hash = '#/exams';
+        } catch (e) { alert(e.message); }
+      });
+    }
 
     $('#exam-id-copy').addEventListener('click', async () => {
       const id = String(exam.id);

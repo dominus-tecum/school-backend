@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -33,6 +35,37 @@ def list_announcements(
     elif current_user.role not in (UserRole.ADMIN, UserRole.FINANCE):
         return []
     return q.order_by(Announcement.is_urgent.desc(), Announcement.created_at.desc()).all()
+
+
+@router.get("/unread-count")
+def announcements_unread_count(
+    current_user: User = Depends(get_current_user),
+    school: School = Depends(get_current_school),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Announcement).filter(
+        Announcement.school_id == school.id,
+        Announcement.is_active == True,
+    )
+    if current_user.role == UserRole.PARENT:
+        q = q.filter(Announcement.audience.in_(["parents", "all"]))
+    elif current_user.role == UserRole.TEACHER:
+        q = q.filter(Announcement.audience == "all")
+    elif current_user.role not in (UserRole.ADMIN, UserRole.FINANCE):
+        return {"count": 0}
+    if current_user.announcements_read_at:
+        q = q.filter(Announcement.created_at > current_user.announcements_read_at)
+    return {"count": q.count()}
+
+
+@router.post("/mark-read")
+def mark_announcements_read(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    current_user.announcements_read_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"count": 0}
 
 
 @router.post("/", response_model=AnnouncementResponse, status_code=status.HTTP_201_CREATED)
