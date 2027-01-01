@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 
@@ -16,6 +16,8 @@ from app.schemas.exam import (
     ScoresBulkSubmit, DiagnosticReleaseUpdate,
     StudentResult, DiagnosticResponse, TopicBreakdown, MissedQuestion,
 )
+
+from app.utils.storage import upload_file, delete_file
 
 router = APIRouter()
 
@@ -465,6 +467,53 @@ def delete_exam(
     return {"message": "Exam deleted"}
 
 
+@router.post("/{exam_id}/questions/{question_id}/image", response_model=QuestionResponse)
+async def upload_question_image(
+    exam_id: int,
+    question_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.TEACHER)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """Attach an image (graph / diagram) to a question."""
+    q = db.query(Question).join(Exam).filter(
+        Question.id == question_id,
+        Question.exam_id == exam_id,
+        Exam.school_id == school.id,
+    ).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Question not found")
+    if current_user.role == UserRole.TEACHER and not _teacher_owns_class(
+        db, school.id, current_user, q.exam.grade_level
+    ):
+        raise HTTPException(status_code=403, detail="Not your class")
+
+    if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
+        raise HTTPException(status_code=400, detail="Only JPG/PNG images are allowed")
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image must be ≤ 5 MB")
+
+    old = q.image_url
+    try:
+        q.image_url = upload_file(
+            school_id=school.id,
+            category="question-images",
+            filename=file.filename,
+            content=content,
+            content_type=file.content_type,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Upload failed: {e}")
+    db.commit()
+    db.refresh(q)
+    if old:
+        delete_file(old)
+    return q
+
+
 @router.get("/{exam_id}/diagnostic/{student_id}", response_model=DiagnosticResponse)
 def diagnostic(
     exam_id: int,
@@ -551,6 +600,7 @@ def diagnostic(
                 type=q.type.value,
                 marks=q.marks,
                 options=q.options,
+                image_url=q.image_url,
                 correct_answer=ca.get("correct_answer"),
                 matching_pairs=ca.get("matching_pairs"),
                 marking_guide=ca.get("marking_guide"),

@@ -32,6 +32,7 @@ class QuestionCreate(BaseModel):
     options: Optional[list[dict]] = None
     matching_pairs: Optional[list[dict]] = None
     marking_guide: Optional[str] = None
+    image_url: Optional[str] = None
 
 
 class QuestionResponse(BaseModel):
@@ -46,6 +47,7 @@ class QuestionResponse(BaseModel):
     options: Optional[list]
     matching_pairs: Optional[list]
     marking_guide: Optional[str]
+    image_url: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -127,6 +129,7 @@ class MissedQuestion(BaseModel):
     type: str
     marks: float
     options: Optional[list] = None
+    image_url: Optional[str] = None
     correct_answer: Optional[str] = None
     matching_pairs: Optional[list] = None
     marking_guide: Optional[str] = None
@@ -154,4 +157,5 @@ class QuestionUpdate(BaseModel):
     correct_answer: Optional[str] = None
     options: Optional[list] = None
     matching_pairs: Optional[list] = None
-    marking_guide: Optional[str] = None    
+    marking_guide: Optional[str] = None
+    image_url: Optional[str] = None

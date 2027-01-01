@@ -46,7 +46,6 @@ def upload_file(
         Bucket=settings.ALETCLOUD_STORAGE_BUCKET,
         Key=key,
         Body=content,
-        ACL="public-read",
         **extra,
     )
 

@@ -443,6 +443,12 @@ async function renderStudents(root) {
         ${parentUsers.map((u) => `<option value="${u.id}"${String(u.id) === String(selected) ? ' selected' : ''}>${u.username} (${u.full_name})</option>`).join('')}`;
       openModal(`
         <h3>Edit student</h3>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+          <img id="stu-photo-img" src="${s.photo_url || ''}" alt="" style="width:52px;height:52px;border-radius:50%;object-fit:cover;background:#eee;${s.photo_url ? '' : 'display:none'}" />
+          <input type="file" id="stu-photo-file" accept="image/png,image/jpeg" />
+          <button type="button" class="btn small" id="stu-photo-upload">Upload photo</button>
+          <span id="stu-photo-msg" class="msg" style="margin:0"></span>
+        </div>
         <form id="edit-student-form">
           <div class="form-row">
             <label>Student number<input name="student_number" value="${s.student_number}" required /></label>
@@ -491,7 +497,31 @@ async function renderStudents(root) {
           </div>
         </div>
         <div id="guardian-msg" class="msg"></div>`);
-      $('#edit-cancel').addEventListener('click', closeModal);
+            $('#edit-cancel').addEventListener('click', closeModal);
+
+      $('#stu-photo-upload').addEventListener('click', async () => {
+        const input = $('#stu-photo-file');
+        const msg = $('#stu-photo-msg');
+        msg.textContent = ''; msg.className = 'msg';
+        if (!input.files || !input.files[0]) { msg.textContent = 'Choose an image first'; msg.className = 'msg err'; return; }
+        const fd = new FormData();
+        fd.append('file', input.files[0]);
+        msg.textContent = 'Uploading…';
+        try {
+          const res = await fetch(`${API_PREFIX}/api/students/${s.id}/photo`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${getToken()}` },
+            body: fd,
+          });
+          let data = null; try { data = await res.json(); } catch (_) {}
+          if (!res.ok) throw new Error((data && data.detail) || res.statusText);
+          s.photo_url = data.photo_url;
+          const img = $('#stu-photo-img');
+          if (data.photo_url) { img.src = data.photo_url; img.style.display = ''; }
+          msg.textContent = 'Uploaded';
+        } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+      });
+
       $('#edit-student-form').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const f = new FormData(ev.target);

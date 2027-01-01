@@ -48,6 +48,7 @@ class Question(Base):
     options = Column(JSON, nullable=True)                 # MC: [{"key":"A","text":"..."}]
     matching_pairs = Column(JSON, nullable=True)          # matching: [{"left":"...","right":"..."}]
     marking_guide = Column(Text, nullable=True)           # explain
+    image_url = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     exam = relationship("Exam", back_populates="questions")
