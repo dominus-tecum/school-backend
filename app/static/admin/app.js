@@ -3099,7 +3099,7 @@ async function renderAnnouncements(root) {
                 <div><strong>${a.title}</strong>
                   ${a.is_urgent ? '<span class="type-badge type-explain">URGENT</span>' : ''}
                   <span class="type-badge type-${a.audience === 'parents' ? 'true_false' : 'multiple_choice'}">${a.audience}</span>
-                  <span class="muted">${(a.created_at || '').slice(0, 16).replace('T', ' ')}</span>
+                  <span class="muted">${a.created_at ? new Date(a.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' }) : ''}</span>
                 </div>
                 <div class="q-actions"><button class="btn danger small" data-ann-del="${a.id}">Delete</button></div>
               </div>

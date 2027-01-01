@@ -1,5 +1,6 @@
 import os
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -60,6 +61,11 @@ app.include_router(emergency.router, prefix="/api", tags=["Emergency"])
 _admin_dir = os.path.join(os.path.dirname(__file__), "static", "admin")
 os.makedirs(_admin_dir, exist_ok=True)
 app.mount("/admin", StaticFiles(directory=_admin_dir, html=True), name="admin")
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "static", "privacy.html"))
 
 
 @app.get("/health", tags=["Health"])

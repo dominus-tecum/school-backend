@@ -68,6 +68,9 @@ def set_my_email(
     if (not email or " " in email or "@" not in email
             or "." not in email.rsplit("@", 1)[-1]):
         raise HTTPException(status_code=422, detail="Enter a valid email address")
+    other = db.query(User).filter(User.email == email, User.id != current_user.id).first()
+    if other:
+        raise HTTPException(status_code=409, detail="This email is already used by another account")
     current_user.email = email
     db.commit()
     return {"email": email}
