@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +10,7 @@ from app.routers import auth, schools, users, students, staff, attendance, comme
 from app.config import settings
 from app.database import engine, Base
 from app.models import *  # noqa: F401,F403 — ensure models register with Base
-from app.routers import auth, schools, users, students, staff, attendance, comments, homework, teachers, topics, exams, fees, parents, kg, notifications, announcements, emergency, account
+from app.routers import auth, schools, users, students, staff, attendance, comments, homework, teachers, topics, exams, fees, parents, kg, notifications, announcements, emergency, account, audit
 
 # Schema is managed by Alembic — do not create_all here
 
@@ -35,6 +35,49 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def audit_middleware(request: Request, call_next):
+    """Record every POST / PUT / PATCH / DELETE under /api — who, what, when, result."""
+    response = await call_next(request)
+    try:
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/"):
+            from app.database import SessionLocal
+            from app.models.audit import AuditLog
+            from app.models.user import User
+            from app.utils.security import decode_token
+
+            user_id = None
+            auth = request.headers.get("authorization") or ""
+            if auth.lower().startswith("bearer "):
+                try:
+                    payload = decode_token(auth.split(" ", 1)[1])
+                    user_id = int(payload.get("sub"))
+                except Exception:
+                    user_id = None
+
+            with SessionLocal() as db:
+                username = None
+                school_id = None
+                if user_id:
+                    u = db.query(User).filter(User.id == user_id).first()
+                    if u:
+                        username = u.username
+                        school_id = u.school_id
+                db.add(AuditLog(
+                    school_id=school_id,
+                    user_id=user_id,
+                    username=username,
+                    method=request.method,
+                    path=request.url.path[:500],
+                    status_code=response.status_code,
+                    ip=(request.client.host if request.client else None),
+                ))
+                db.commit()
+    except Exception as e:
+        print("audit log failed:", e, flush=True)
+    return response
+
 # Routers
 from app.routers import auth, schools, users, students, staff, attendance
 
@@ -56,6 +99,7 @@ app.include_router(notifications.router, prefix="/api/notifications", tags=["Not
 app.include_router(announcements.router, prefix="/api/announcements", tags=["Announcements"])
 app.include_router(account.router, prefix="/api/users", tags=["Account"])
 app.include_router(emergency.router, prefix="/api", tags=["Emergency"])
+app.include_router(audit.router, prefix="/api/audit-logs", tags=["Audit"])
 
 # Static admin dashboard — mounted after the API routers
 _admin_dir = os.path.join(os.path.dirname(__file__), "static", "admin")

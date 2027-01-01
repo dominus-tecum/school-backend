@@ -1,3 +1,5 @@
+import io
+import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
 from sqlalchemy.orm import Session
@@ -211,6 +213,246 @@ def add_questions(
     for q in created:
         db.refresh(q)
     return created
+
+
+def _file_events(filename: str, content: bytes):
+    """Read an uploaded exam file into ordered events: ('text', str) or ('image', bytes, mime)."""
+    name = (filename or "").lower()
+
+    if name.endswith(".docx"):
+        from docx import Document
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
+
+        doc = Document(io.BytesIO(content))
+        events = []
+
+        def para_events(p):
+            txt = (p.text or "").strip()
+            if txt:
+                events.append(("text", txt))
+            for rid in p._p.xpath(".//a:blip/@r:embed"):
+                part = doc.part.related_parts.get(rid)
+                if part is not None:
+                    events.append(("image", part.blob, getattr(part, "content_type", "image/png")))
+
+        for child in doc.element.body.iterchildren():
+            if child.tag.endswith("}p"):
+                para_events(Paragraph(child, doc))
+            elif child.tag.endswith("}tbl"):
+                for row in Table(child, doc).rows:
+                    for cell in row.cells:
+                        for p in cell.paragraphs:
+                            para_events(p)
+        return events, "Word"
+
+    if name.endswith(".xlsx") or name.endswith(".xlsm"):
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(content), data_only=True)
+        ws = wb.worksheets[0]
+        imgs_by_row = {}
+        for img in getattr(ws, "_images", []) or []:
+            try:
+                r = img.anchor._from.row
+            except Exception:
+                continue
+            imgs_by_row.setdefault(r, []).append(img)
+
+        events = []
+        for r_idx, row in enumerate(ws.iter_rows(values_only=True)):
+            line = " ".join(str(c).strip() for c in row if c is not None and str(c).strip())
+            if line:
+                events.append(("text", line))
+            for img in imgs_by_row.get(r_idx, []):
+                try:
+                    fmt = (getattr(img, "format", None) or "png").lower()
+                    mime = "image/jpeg" if fmt in ("jpg", "jpeg") else f"image/{fmt}"
+                    events.append(("image", img._data(), mime))
+                except Exception:
+                    pass
+        return events, "Excel"
+
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("latin-1")
+    return [("text", ln.strip()) for ln in text.splitlines() if ln.strip()], "CSV"
+
+
+def _parse_events(events, start_order: int):
+    """Same rules as the paste box; an image attaches to the question being read."""
+    chunks = []
+    cur = None
+    last = "text"
+
+    def close():
+        nonlocal cur
+        if cur is not None:
+            chunks.append(cur)
+            cur = None
+
+    for ev in events:
+        if ev[0] == "image":
+            if cur is not None and cur["image"] is None:
+                cur["image"] = (ev[1], ev[2])
+            continue
+        line = ev[1].strip()
+        if not line:
+            continue
+
+        m = re.match(r"^(\d+)\s*[.)]\s*(.+)$", line)
+        if m:
+            close()
+            cur = {"text": m.group(2).strip(), "options": [], "pairs": [],
+                   "answer": "", "marks": None, "image": None}
+            last = "text"
+            continue
+        if cur is None:
+            continue
+
+        m = re.match(r"^([A-Za-z])\s*[.)]\s*(.+)$", line)
+        if m:
+            cur["options"].append({"key": m.group(1).upper(), "text": m.group(2).strip()})
+            last = "opt"
+            continue
+
+        m = re.match(r"^match\s*[:\-]\s*(.+?)\s*=\s*(.+)$", line, re.I)
+        if m:
+            cur["pairs"].append({"left": m.group(1).strip(), "right": m.group(2).strip()})
+            last = "pair"
+            continue
+
+        m = re.match(r"^(?:correct\s+)?(?:answer|ans)\s*[:\-–]\s*(.*)$", line, re.I)
+        if m:
+            cur["answer"] = m.group(1).strip()
+            last = "answer"
+            continue
+
+        m = re.match(r"^(?:marks?|points?|pts?)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*$", line, re.I)
+        if m:
+            cur["marks"] = float(m.group(1))
+            continue
+
+        if last == "opt" and cur["options"]:
+            cur["options"][-1]["text"] += " " + line
+        elif last == "pair" and cur["pairs"]:
+            cur["pairs"][-1]["right"] += " " + line
+        elif last == "answer":
+            cur["answer"] += " " + line
+        else:
+            cur["text"] += " " + line
+    close()
+
+    questions = []
+    problems = []
+    for i, q in enumerate(chunks):
+        order = start_order + i
+        im = re.search(r"[\(\[]\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?)\s*[\)\]]\s*$",
+                       q["text"], re.I)
+        if im:
+            q["marks"] = q["marks"] or float(im.group(1))
+            q["text"] = q["text"][:im.start()].strip()
+
+        marks = q["marks"] or 1
+        answer = (q["answer"] or "").strip()
+        item = {"order": order, "marks": marks, "text": q["text"].strip(), "image": q["image"]}
+
+        if len(q["options"]) >= 2:
+            key = answer
+            by_text = next((o for o in q["options"] if o["text"].lower() == answer.lower()), None)
+            if by_text:
+                key = by_text["key"]
+            valid = next((o for o in q["options"] if o["key"].lower() == key.lower()), None)
+            if not valid:
+                problems.append(f"Q{order}: answer '{answer}' doesn't match any option — skipped")
+                continue
+            item.update({"type": "multiple_choice", "options": q["options"],
+                         "correct_answer": valid["key"]})
+        elif len(q["pairs"]) >= 2:
+            item.update({"type": "matching", "matching_pairs": q["pairs"]})
+        elif re.fullmatch(r"(?i)(true|false|t|f)", answer):
+            item.update({"type": "true_false",
+                         "correct_answer": "true" if answer.lower().startswith("t") else "false"})
+        elif answer:
+            item.update({"type": "explain", "marking_guide": answer})
+        else:
+            problems.append(f"Q{order}: no 'Answer:' line — added as essay with no marking guide")
+            item.update({"type": "explain", "marking_guide": "(no marking guide)"})
+        questions.append(item)
+
+    return questions, problems
+
+
+@router.post("/{exam_id}/questions/import-file")
+async def import_questions_file(
+    exam_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.TEACHER)),
+    school: School = Depends(get_current_school),
+    _sub = Depends(require_active_subscription),
+    db: Session = Depends(get_db),
+):
+    """Import questions (and pictures) from a Word / Excel / CSV exam file."""
+    from sqlalchemy import func
+
+    exam = db.query(Exam).filter(Exam.id == exam_id, Exam.school_id == school.id).first()
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    if not _teacher_owns_class(db, school.id, current_user, exam.grade_level, exam.section):
+        raise HTTPException(status_code=403, detail="Not your class")
+
+    content = await file.read()
+    try:
+        events, kind = _file_events(file.filename or "", content)
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"Could not read the file: {e}")
+
+    max_order = db.query(func.max(Question.order)).filter(Question.exam_id == exam.id).scalar() or 0
+    parsed, problems = _parse_events(events, int(max_order) + 1)
+    if not parsed:
+        raise HTTPException(status_code=422,
+                            detail="No questions recognised — number each question like '1. ...'")
+
+    created = 0
+    images = 0
+    for item in parsed:
+        img = item.pop("image", None)
+        image_url = None
+        if img:
+            try:
+                ext = "png" if "png" in str(img[1]) else "jpg"
+                image_url = upload_file(
+                    school_id=school.id,
+                    category="question-images",
+                    filename=f"q{item['order']}.{ext}",
+                    content=img[0],
+                    content_type=img[1],
+                )
+                images += 1
+            except Exception as e:
+                problems.append(f"Q{item['order']}: image upload failed — {e}")
+
+        db.add(Question(
+            exam_id=exam.id,
+            order=item["order"],
+            type=QuestionType(item["type"]),
+            text=item["text"],
+            marks=item["marks"],
+            correct_answer=item.get("correct_answer"),
+            options=item.get("options"),
+            matching_pairs=item.get("matching_pairs"),
+            marking_guide=item.get("marking_guide"),
+            image_url=image_url,
+        ))
+        created += 1
+
+    db.flush()
+    exam.total_marks = db.query(func.coalesce(func.sum(Question.marks), 0)).filter(
+        Question.exam_id == exam.id
+    ).scalar() or 0
+    db.commit()
+    return {"created": created, "images": images, "problems": problems, "source": kind}
 
 
 @router.get("/{exam_id}/questions", response_model=list[QuestionResponse])

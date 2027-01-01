@@ -186,6 +186,7 @@ function route() {
   if (base === 'fees') return renderFees(content);
   if (base === 'kg') return renderKg(content);
   if (base === 'announcements') return renderAnnouncements(content);
+  if (base === 'audit') return renderAudit(content);
   content.innerHTML = '<p>Not found</p>';
 }
 
@@ -1725,6 +1726,10 @@ async function renderExamDetail(root, examId) {
         <div class="toolbar" style="margin-top:10px">
           <button class="btn" id="paste-add">Add questions</button>
         </div>
+        <div class="toolbar" style="margin-top:8px">
+          <input type="file" id="exam-file" accept=".docx,.xlsx,.xlsm,.csv" />
+          <button class="btn secondary" id="exam-file-add">Upload exam file (Word / Excel / CSV — pictures included)</button>
+        </div>
         <div id="paste-msg" class="msg"></div>
       </div>
 
@@ -1741,11 +1746,14 @@ async function renderExamDetail(root, examId) {
               <div class="q-head">
                 <div><strong>Q${q.order}.</strong> <span class="type-badge type-${q.type}">${q.type.replace('_', ' ')}</span> · ${q.marks} marks</div>
                 <div class="q-actions">
+                  <button class="btn secondary small" data-qimg="${q.id}">Upload image</button>
                   <button class="btn small" data-edit="${q.id}">Edit</button>
                   <button class="btn secondary small" data-del="${q.id}">Delete</button>
                 </div>
               </div>
               <div>${q.text}</div>
+              ${q.image_url ? `<img src="${q.image_url}" alt="" style="max-width:100%;max-height:260px;margin-top:8px;border-radius:8px" />` : ''}
+              <input type="file" accept="image/png,image/jpeg" class="q-img-file" data-qimgfile="${q.id}" style="display:none" />
             </div>`).join('') || '<p class="muted">No questions yet</p>'}
         </div>
       </div>`;
@@ -1783,7 +1791,28 @@ async function renderExamDetail(root, examId) {
       }
       try {
         await api(`/api/exams/${examId}/questions`, { method: 'POST', body: JSON.stringify(parsed) });
-        alert(`Added ${parsed.length} question(s)` + (problems.length ? `\n\n${problems.join('\n')}` : ''));
+                alert(`Added ${parsed.length} question(s)` + (problems.length ? `\n\n${problems.join('\n')}` : ''));
+        renderExamDetail(root, examId);
+      } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+    });
+
+    $('#exam-file-add').addEventListener('click', async () => {
+      const input = $('#exam-file');
+      const msg = $('#paste-msg'); msg.textContent = ''; msg.className = 'msg';
+      if (!input.files || !input.files[0]) { msg.textContent = 'Choose a file first'; msg.className = 'msg err'; return; }
+      const fd = new FormData();
+      fd.append('file', input.files[0]);
+      msg.textContent = 'Reading file…';
+      try {
+        const res = await fetch(`${API_PREFIX}/api/exams/${examId}/questions/import-file`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body: fd,
+        });
+        let data = null; try { data = await res.json(); } catch (_) {}
+        if (!res.ok) throw new Error((data && data.detail) || res.statusText);
+        alert(`Added ${data.created} question(s), ${data.images} image(s)` +
+          (data.problems && data.problems.length ? '\n\n' + data.problems.join('\n') : ''));
         renderExamDetail(root, examId);
       } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
     });
@@ -1792,10 +1821,31 @@ async function renderExamDetail(root, examId) {
       editingQuestion = questions.find((q) => String(q.id) === b.dataset.edit) || null;
       renderExamDetail(root, examId);
     }));
-    document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+        document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Delete this question?')) return;
       try {
         await api(`/api/exams/${examId}/questions/${b.dataset.del}`, { method: 'DELETE' });
+        renderExamDetail(root, examId);
+      } catch (e) { alert(e.message); }
+    }));
+
+    document.querySelectorAll('[data-qimg]').forEach((b) => b.addEventListener('click', () => {
+      const f = document.querySelector(`.q-img-file[data-qimgfile="${b.dataset.qimg}"]`);
+      if (f) f.click();
+    }));
+
+    document.querySelectorAll('.q-img-file').forEach((inp) => inp.addEventListener('change', async () => {
+      if (!inp.files || !inp.files[0]) return;
+      const fd = new FormData();
+      fd.append('file', inp.files[0]);
+      try {
+        const res = await fetch(`${API_PREFIX}/api/exams/${examId}/questions/${inp.dataset.qimgfile}/image`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body: fd,
+        });
+        let data = null; try { data = await res.json(); } catch (_) {}
+        if (!res.ok) throw new Error((data && data.detail) || res.statusText);
         renderExamDetail(root, examId);
       } catch (e) { alert(e.message); }
     }));
@@ -3163,6 +3213,38 @@ async function renderAnnouncements(root) {
         renderAnnouncements(root);
       } catch (e) { alert(e.message); }
     }));
+  } catch (e) {
+    root.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
+
+async function renderAudit(root) {
+  try {
+    const rows = await api('/api/audit-logs/');
+    const fmt = (iso) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear()).slice(-2)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+    root.innerHTML = `
+      <h2 class="page-title">Audit log</h2>
+      <div class="card">
+        <p class="muted">The latest ${rows.length} changes in this school — who did what, and when.</p>
+        <table>
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Path</th><th>Status</th></tr></thead>
+          <tbody>
+            ${rows.map((r) => `<tr>
+              <td>${fmt(r.created_at)}</td>
+              <td>${r.username}</td>
+              <td>${r.method}</td>
+              <td><code>${r.path}</code></td>
+              <td>${r.status_code == null ? '' : r.status_code}</td>
+            </tr>`).join('') || '<tr><td colspan="5" class="muted">No activity yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
   } catch (e) {
     root.innerHTML = `<p class="error">${e.message}</p>`;
   }
