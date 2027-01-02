@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
@@ -557,6 +558,18 @@ def _read_upload_table(filename: str, content: bytes):
     return [list(r) for r in csv.reader(io.StringIO(text))], "CSV"
 
 
+def _parse_date_value(v):
+    v = (v or "").strip()
+    if not v:
+        return None
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def _parse_grade_value(v):
     v = (v or "").strip().lower().replace(" ", "_")
     if not v:
@@ -621,6 +634,19 @@ async def import_students_file(
     gender_i, grade_i, section_i = idx("gender"), idx("grade"), idx("section")
     number_i, gname_i, gphone_i = idx("student_number"), idx("guardian_name"), idx("guardian_phone")
     second_i = idx("second_name")
+    dob_i = idx("birth_date")
+    ar_i = idx("full_name_arabic")
+    eid_i = idx("emirates_id")
+    nat_i = idx("nationality")
+    rel_i = idx("religion")
+    pob_i = idx("place_of_birth")
+    cob_i = idx("country_of_birth")
+    pp_i = idx("passport_number")
+    ppx_i = idx("passport_expiry")
+    addr_i = idx("address")
+    sen_i = idx("is_student_of_determination")
+    geid_i = idx("guardian_emirates_id")
+    gnat_i = idx("guardian_nationality")
 
     if parent_password and len(parent_password) < 6:
         raise HTTPException(status_code=422, detail="Parent password must be at least 6 characters")
@@ -677,9 +703,23 @@ async def import_students_file(
             elif g_raw in ("f", "female", "girl", "ሴት") or g_raw.startswith("f"):
                 gender = "female"
 
+        sen_raw = cell(sen_i).lower()
+        is_sen = sen_raw in ("yes", "y", "1", "true", "student of determination")
+
         student = Student(
             school_id=school.id, student_number=num, full_name=name, gender=gender,
             grade_level=grade, section=section,
+            birth_date=_parse_date_value(cell(dob_i)),
+            full_name_arabic=cell(ar_i) or None,
+            emirates_id=cell(eid_i) or None,
+            nationality=cell(nat_i) or None,
+            religion=cell(rel_i) or None,
+            place_of_birth=cell(pob_i) or None,
+            country_of_birth=cell(cob_i) or None,
+            passport_number=cell(pp_i) or None,
+            passport_expiry=_parse_date_value(cell(ppx_i)),
+            address=cell(addr_i) or None,
+            is_student_of_determination=is_sen,
         )
         db.add(student)
         db.flush()
@@ -690,7 +730,9 @@ async def import_students_file(
         g_phone = cell(gphone_i)
         if g_name and g_phone:
             guardian = Guardian(student_id=student.id, full_name=g_name,
-                                relationship_type="guardian", phone=normalize_phone(g_phone))
+                                relationship_type="guardian", phone=normalize_phone(g_phone),
+                                emirates_id=cell(geid_i) or None,
+                                nationality=cell(gnat_i) or None)
             db.add(guardian)
             db.flush()
             if parent_password:

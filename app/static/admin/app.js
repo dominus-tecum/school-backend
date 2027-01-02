@@ -236,6 +236,19 @@ async function renderStudents(root) {
             <label>Student number column<select id="map-number"></select></label>
             <label>Guardian name column<select id="map-gname"></select></label>
             <label>Guardian phone column<select id="map-gphone"></select></label>
+            <label>Date of birth column<select id="map-dob"></select></label>
+            <label>Arabic name column<select id="map-arabic"></select></label>
+            <label>Emirates ID column<select id="map-eid"></select></label>
+            <label>Nationality column<select id="map-nationality"></select></label>
+            <label>Religion column<select id="map-religion"></select></label>
+            <label>Place of birth column<select id="map-pob"></select></label>
+            <label>Country of birth column<select id="map-cob"></select></label>
+            <label>Passport no. column<select id="map-passport"></select></label>
+            <label>Passport expiry column<select id="map-ppexp"></select></label>
+            <label>Address column<select id="map-address"></select></label>
+            <label>Student of determination column<select id="map-sen"></select></label>
+            <label>Guardian Emirates ID column<select id="map-geid"></select></label>
+            <label>Guardian nationality column<select id="map-gnat"></select></label>
           </div>
           <div class="form-row" style="margin-top:10px">
             <label>Default grade <span class="muted">(if no grade column)</span>
@@ -416,6 +429,19 @@ async function renderStudents(root) {
         fill('#map-number', numIdx);
         fill('#map-gname', gName);
         fill('#map-gphone', gPhone);
+        fill('#map-dob', -1);
+        fill('#map-arabic', -1);
+        fill('#map-eid', -1);
+        fill('#map-nationality', -1);
+        fill('#map-religion', -1);
+        fill('#map-pob', -1);
+        fill('#map-cob', -1);
+        fill('#map-passport', -1);
+        fill('#map-ppexp', -1);
+        fill('#map-address', -1);
+        fill('#map-sen', -1);
+        fill('#map-geid', -1);
+        fill('#map-gnat', -1);
 
         $('#import-note').textContent = `${data.row_count} data row(s) found in ${data.note}.`;
         $('#import-preview-table').innerHTML = `
@@ -443,6 +469,19 @@ async function renderStudents(root) {
         student_number: val('#map-number'),
         guardian_name: val('#map-gname'),
         guardian_phone: val('#map-gphone'),
+        birth_date: val('#map-dob'),
+        full_name_arabic: val('#map-arabic'),
+        emirates_id: val('#map-eid'),
+        nationality: val('#map-nationality'),
+        religion: val('#map-religion'),
+        place_of_birth: val('#map-pob'),
+        country_of_birth: val('#map-cob'),
+        passport_number: val('#map-passport'),
+        passport_expiry: val('#map-ppexp'),
+        address: val('#map-address'),
+        is_student_of_determination: val('#map-sen'),
+        guardian_emirates_id: val('#map-geid'),
+        guardian_nationality: val('#map-gnat'),
       };
       if (mapping.name === null) { msg.textContent = 'Choose the column that holds the student name'; msg.className = 'msg err'; return; }
       const fd = new FormData();
