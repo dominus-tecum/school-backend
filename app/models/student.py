@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Enum, Date
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Enum, Date, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -38,6 +38,25 @@ class Student(Base):
     section = Column(String(20), nullable=True)
     emergency_contact_name = Column(String(200), nullable=True)
     emergency_contact_phone = Column(String(20), nullable=True)
+
+    # KHDA registration fields (optional — harmless for other countries)
+    full_name_arabic = Column(String(200), nullable=True)
+    emirates_id = Column(String(15), nullable=True)
+    nationality = Column(String(100), nullable=True)
+    religion = Column(String(50), nullable=True)
+    place_of_birth = Column(String(100), nullable=True)
+    country_of_birth = Column(String(100), nullable=True)
+    passport_number = Column(String(50), nullable=True)
+    passport_expiry = Column(Date, nullable=True)
+    address = Column(Text, nullable=True)
+
+    # Students of Determination (SEND)
+    is_student_of_determination = Column(Boolean, default=False)
+    sen_category = Column(String(100), nullable=True)
+    sen_sub_category = Column(String(100), nullable=True)
+    sen_severity = Column(String(50), nullable=True)
+    has_iep = Column(Boolean, default=False)
+
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -56,6 +75,13 @@ class Guardian(Base):
     relationship_type = Column(String(50), nullable=False)
     phone = Column(String(20), nullable=False)
     email = Column(String(200), nullable=True)
+
+    # KHDA parent registration fields
+    emirates_id = Column(String(15), nullable=True)
+    nationality = Column(String(100), nullable=True)
+    contract_signed = Column(Boolean, default=False)
+    contract_signed_at = Column(DateTime(timezone=True), nullable=True)
+
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     is_active = Column(Boolean, default=True)
 

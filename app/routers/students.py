@@ -53,8 +53,8 @@ def _validate_guardian_user(db: Session, school_id: int, user_id):
     ).first()
     if not user:
         raise HTTPException(status_code=422, detail="Linked user not found in this school")
-        if user.role != UserRole.PARENT:
-            raise HTTPException(status_code=422, detail="Linked user must have the parent role")
+    if user.role != UserRole.PARENT:
+        raise HTTPException(status_code=422, detail="Linked user must have the parent role")
 
 
 def _link_parent_account(db: Session, school_id: int, guardian: Guardian,
@@ -140,6 +140,20 @@ def create_student(
         emergency_contact_name=payload.emergency_contact_name,
         emergency_contact_phone=(normalize_phone(payload.emergency_contact_phone)
                                  if payload.emergency_contact_phone else None),
+        full_name_arabic=payload.full_name_arabic,
+        emirates_id=payload.emirates_id,
+        nationality=payload.nationality,
+        religion=payload.religion,
+        place_of_birth=payload.place_of_birth,
+        country_of_birth=payload.country_of_birth,
+        passport_number=payload.passport_number,
+        passport_expiry=payload.passport_expiry,
+        address=payload.address,
+        is_student_of_determination=bool(payload.is_student_of_determination),
+        sen_category=payload.sen_category,
+        sen_sub_category=payload.sen_sub_category,
+        sen_severity=payload.sen_severity,
+        has_iep=bool(payload.has_iep),
     )
     db.add(student)
     db.flush()
@@ -151,6 +165,8 @@ def create_student(
             relationship_type=g.relationship_type,
             phone=normalize_phone(g.phone),
             email=g.email,
+            emirates_id=g.emirates_id,
+            nationality=g.nationality,
         )
         db.add(guardian)
         db.flush()
@@ -407,9 +423,11 @@ def add_guardian(
         student_id=student.id,
         full_name=payload.full_name,
         relationship_type=payload.relationship_type,
-        phone=normalize_phone(payload.phone),
+        phone=normalize_phone(payload.phone) if payload.phone else None,
         email=payload.email,
         user_id=payload.user_id,
+        emirates_id=payload.emirates_id,
+        nationality=payload.nationality,
     )
     db.add(g)
     db.commit()
@@ -510,7 +528,7 @@ async def import_students(
         existing.add(num)
         created += 1
 
-        db.commit()
+    db.commit()
     return {"created": created, "skipped": skipped, "errors": errors}
 
 
@@ -682,7 +700,7 @@ async def import_students_file(
         existing_nums.add(num)
         created += 1
 
-        db.commit()
+    db.commit()
     return {"mode": "done", "created": created, "skipped": skipped, "errors": errors}
 
 
@@ -709,5 +727,11 @@ def bulk_delete_students(
         except Exception:
             db.rollback()
             failed.append(s.id)
+
+    from app.utils.audit import log_user
+    log_user(db, current_user, "students_deleted", entity="student",
+             entity_id=",".join(str(x) for x in ids)[:60],
+             details={"deleted": deleted, "failed": len(failed)})
     return {"deleted": deleted, "failed": failed}
+    
 

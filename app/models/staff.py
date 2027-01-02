@@ -44,6 +44,17 @@ class Staff(Base):
     position = Column(String(100), nullable=True)
     phone = Column(String(20), nullable=True)
     email = Column(String(200), nullable=True)
+
+    # Authority fields (KHDA / ADEK / SPEA / MoE)
+    emirates_id = Column(String(15), nullable=True)
+    nationality = Column(String(100), nullable=True)
+    gender = Column(String(10), nullable=True)
+    birth_date = Column(Date, nullable=True)
+    qualification = Column(String(200), nullable=True)
+    license_number = Column(String(100), nullable=True)
+    license_expiry = Column(Date, nullable=True)
+    joining_date = Column(Date, nullable=True)
+
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

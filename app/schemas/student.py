@@ -10,6 +10,8 @@ class GuardianCreate(BaseModel):
     phone: str
     email: Optional[str] = None
     user_id: Optional[int] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
 
 
 class GuardianResponse(BaseModel):
@@ -19,6 +21,9 @@ class GuardianResponse(BaseModel):
     phone: str
     email: Optional[str]
     user_id: Optional[int] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    contract_signed: bool = False
 
     class Config:
         from_attributes = True
@@ -50,6 +55,20 @@ class StudentCreate(BaseModel):
     emergency_contact_phone: Optional[str] = None
     parent_username: Optional[str] = None
     parent_password: Optional[str] = None
+    full_name_arabic: Optional[str] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    religion: Optional[str] = None
+    place_of_birth: Optional[str] = None
+    country_of_birth: Optional[str] = None
+    passport_number: Optional[str] = None
+    passport_expiry: Optional[date] = None
+    address: Optional[str] = None
+    is_student_of_determination: Optional[bool] = None
+    sen_category: Optional[str] = None
+    sen_sub_category: Optional[str] = None
+    sen_severity: Optional[str] = None
+    has_iep: Optional[bool] = None
     guardians: Optional[List[GuardianCreate]] = []
 
 
@@ -65,6 +84,20 @@ class StudentResponse(BaseModel):
     section: Optional[str]
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
+    full_name_arabic: Optional[str] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    religion: Optional[str] = None
+    place_of_birth: Optional[str] = None
+    country_of_birth: Optional[str] = None
+    passport_number: Optional[str] = None
+    passport_expiry: Optional[date] = None
+    address: Optional[str] = None
+    is_student_of_determination: Optional[bool] = None
+    sen_category: Optional[str] = None
+    sen_sub_category: Optional[str] = None
+    sen_severity: Optional[str] = None
+    has_iep: Optional[bool] = None
     is_active: bool
     guardians: List[GuardianResponse] = []
 
@@ -86,6 +119,20 @@ class StudentUpdate(BaseModel):
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
     is_active: Optional[bool] = None
+    full_name_arabic: Optional[str] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    religion: Optional[str] = None
+    place_of_birth: Optional[str] = None
+    country_of_birth: Optional[str] = None
+    passport_number: Optional[str] = None
+    passport_expiry: Optional[date] = None
+    address: Optional[str] = None
+    is_student_of_determination: Optional[bool] = None
+    sen_category: Optional[str] = None
+    sen_sub_category: Optional[str] = None
+    sen_severity: Optional[str] = None
+    has_iep: Optional[bool] = None
 
 
 class GuardianUpdate(BaseModel):
@@ -94,3 +141,5 @@ class GuardianUpdate(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     user_id: Optional[int] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None

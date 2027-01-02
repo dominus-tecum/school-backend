@@ -78,6 +78,14 @@ def create_staff(
         position=payload.position,
         phone=normalize_phone(payload.phone) if payload.phone else None,
         email=payload.email,
+        emirates_id=payload.emirates_id,
+        nationality=payload.nationality,
+        gender=payload.gender,
+        birth_date=payload.birth_date,
+        qualification=payload.qualification,
+        license_number=payload.license_number,
+        license_expiry=payload.license_expiry,
+        joining_date=payload.joining_date,
     )
     db.add(staff)
     db.flush()

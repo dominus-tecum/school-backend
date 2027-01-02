@@ -12,6 +12,14 @@ class StaffCreate(BaseModel):
     email: Optional[str] = None
     username: Optional[str] = None
     password: Optional[str] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    gender: Optional[str] = None
+    birth_date: Optional[date] = None
+    qualification: Optional[str] = None
+    license_number: Optional[str] = None
+    license_expiry: Optional[date] = None
+    joining_date: Optional[date] = None
 
 
 class StaffResponse(BaseModel):
@@ -23,6 +31,14 @@ class StaffResponse(BaseModel):
     phone: Optional[str]
     email: Optional[str]
     user_id: Optional[int] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    gender: Optional[str] = None
+    birth_date: Optional[date] = None
+    qualification: Optional[str] = None
+    license_number: Optional[str] = None
+    license_expiry: Optional[date] = None
+    joining_date: Optional[date] = None
     is_active: bool
 
     class Config:
@@ -145,4 +161,12 @@ class StaffUpdate(BaseModel):
     user_id: Optional[int] = None
     is_active: Optional[bool] = None
     username: Optional[str] = None
-    password: Optional[str] = None   
+    password: Optional[str] = None
+    emirates_id: Optional[str] = None
+    nationality: Optional[str] = None
+    gender: Optional[str] = None
+    birth_date: Optional[date] = None
+    qualification: Optional[str] = None
+    license_number: Optional[str] = None
+    license_expiry: Optional[date] = None
+    joining_date: Optional[date] = None 
