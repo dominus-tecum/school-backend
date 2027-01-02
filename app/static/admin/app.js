@@ -207,6 +207,8 @@ const QUESTION_TYPES = [
   ['explain', 'Explain'],
 ];
 let editingQuestion = null;
+let stuGradeFilter = '';
+let stuSectionFilter = '';
 
 
 // ---------- Students ----------
@@ -216,6 +218,12 @@ async function renderStudents(root) {
     const isAdminUser = currentUser && currentUser.role === 'admin';
     const users = isAdminUser ? await api('/api/users/') : [];
     const canManage = currentUser && currentUser.role === 'admin';
+    const gradeList = [...new Set(students.map((s) => s.grade_level))]
+      .sort((a, b) => GRADES.findIndex((x) => x[0] === a) - GRADES.findIndex((x) => x[0] === b));
+    const secList = [...new Set(students.map((s) => s.section || ''))].sort();
+    const filtered = students.filter((s) =>
+      (!stuGradeFilter || s.grade_level === stuGradeFilter) &&
+      (!stuSectionFilter || (s.section || '') === stuSectionFilter));
     root.innerHTML = `
             <h2 class="page-title">Students</h2>
             <div class="card${canManage ? '' : ' hidden'}">
@@ -309,14 +317,26 @@ async function renderStudents(root) {
         </form>
       </div>
       <div class="card">
-        <h3>All students (${students.length})</h3>
-        ${canManage ? `<div class="toolbar" style="margin-bottom:8px">
-          <button type="button" class="btn danger small" id="stu-del-selected">Delete selected</button>
-        </div>` : ''}
+        <h3>Students (${filtered.length}${filtered.length !== students.length ? ' of ' + students.length : ''})</h3>
+        <div class="toolbar" style="margin-bottom:8px">
+          <label>Grade
+            <select id="stu-filter-grade">
+              <option value="">All grades</option>
+              ${gradeList.map((g) => `<option value="${g}"${stuGradeFilter === g ? ' selected' : ''}>${(GRADES.find(([v]) => v === g) || [g, g])[1]}</option>`).join('')}
+            </select>
+          </label>
+          <label>Section
+            <select id="stu-filter-section">
+              <option value="">All sections</option>
+              ${secList.map((sec) => `<option value="${sec}"${stuSectionFilter === sec ? ' selected' : ''}>${sec || '—'}</option>`).join('')}
+            </select>
+          </label>
+          ${canManage ? `<button type="button" class="btn danger small" id="stu-del-selected">Delete selected</button>` : ''}
+        </div>
         <table>
           <thead><tr>${canManage ? '<th><input type="checkbox" id="sel-all" /></th>' : ''}<th>#</th><th>Student no.</th><th>Name</th><th>Grade</th><th>Section</th><th>Guardian</th><th>Active</th>${canManage ? '<th>Actions</th>' : ''}</tr></thead>
           <tbody>
-            ${students.map((s) => `
+            ${filtered.map((s) => `
               <tr>
                 ${canManage ? `<td><input type="checkbox" class="stu-sel" data-id="${s.id}" /></td>` : ''}
                 <td>${s.id}</td><td>${s.student_number}</td><td>${s.full_name}</td>
@@ -405,10 +425,13 @@ async function renderStudents(root) {
           }
           return -1;
         };
+        const arabicIdx = find(/arabic|عربي/);
         const gPhone = find(/phone|ስልክ/);
-        const gName = find(/guardian|parent|አሳዳጊ/);
-        const skipIdx = [gPhone, gName].filter((i) => i >= 0);
-        let nameIdx = find(/full\s*name|student\s*name|^name$|^ስም$/, skipIdx);
+        const gNameIdx = cols.findIndex((c, i) => /guardian|parent|አሳዳጊ/.test(lower[i]) &&
+          !/emirates|eid|nationality|phone|mobile/.test(lower[i]));
+        const gName = gNameIdx >= 0 ? gNameIdx : -1;
+        const skipIdx = [gPhone, gName, arabicIdx].filter((i) => i >= 0);
+        let nameIdx = find(/first\s*name|student\s*name|^full\s*name$|^name$|^ስም$/, skipIdx);
         if (nameIdx < 0) nameIdx = find(/name|ስም/, skipIdx);
         const genderIdx = find(/sex|gender|ፆታ/);
         const gradeIdx = find(/grade|class|ክፍል/);
@@ -416,6 +439,18 @@ async function renderStudents(root) {
         const numHard = find(/student\s*(id|no|number)|admission|\bid\b|number/);
         const numIdx = numHard >= 0 ? numHard : find(/^#|^no\.?$|ቁጥር/);
         const secondIdx = find(/father|second|middle|surname|last\s*name/);
+        const dobIdx = find(/date of birth|birth\s*date|\bdob\b/);
+        const eidIdx = find(/^emirates|emirates\s*id/);
+        const natIdx = find(/^nationality/);
+        const relIdx = find(/religion/);
+        const pobIdx = find(/place of birth/);
+        const cobIdx = find(/country of birth/);
+        const ppIdx = find(/passport\s*(no|number)/);
+        const ppxIdx = find(/passport\s*expir/);
+        const addrIdx = find(/address/);
+        const senIdx = find(/determination/);
+        const geidIdx = find(/guardian.*(emirates|eid)/);
+        const gnatIdx = find(/guardian.*nationality/);
 
         const fill = (sel, val) => {
           $(sel).innerHTML = '<option value="">— none —</option>' +
@@ -429,19 +464,19 @@ async function renderStudents(root) {
         fill('#map-number', numIdx);
         fill('#map-gname', gName);
         fill('#map-gphone', gPhone);
-        fill('#map-dob', -1);
-        fill('#map-arabic', -1);
-        fill('#map-eid', -1);
-        fill('#map-nationality', -1);
-        fill('#map-religion', -1);
-        fill('#map-pob', -1);
-        fill('#map-cob', -1);
-        fill('#map-passport', -1);
-        fill('#map-ppexp', -1);
-        fill('#map-address', -1);
-        fill('#map-sen', -1);
-        fill('#map-geid', -1);
-        fill('#map-gnat', -1);
+        fill('#map-dob', dobIdx);
+        fill('#map-arabic', arabicIdx);
+        fill('#map-eid', eidIdx);
+        fill('#map-nationality', natIdx);
+        fill('#map-religion', relIdx);
+        fill('#map-pob', pobIdx);
+        fill('#map-cob', cobIdx);
+        fill('#map-passport', ppIdx);
+        fill('#map-ppexp', ppxIdx);
+        fill('#map-address', addrIdx);
+        fill('#map-sen', senIdx);
+        fill('#map-geid', geidIdx);
+        fill('#map-gnat', gnatIdx);
 
         $('#import-note').textContent = `${data.row_count} data row(s) found in ${data.note}.`;
         $('#import-preview-table').innerHTML = `
@@ -795,6 +830,9 @@ async function renderStudents(root) {
         renderStudents(root);
       } catch (e) { alert(e.message); }
     }));
+
+    $('#stu-filter-grade').addEventListener('change', (ev) => { stuGradeFilter = ev.target.value; renderStudents(root); });
+    $('#stu-filter-section').addEventListener('change', (ev) => { stuSectionFilter = ev.target.value; renderStudents(root); });
 
     if ($('#sel-all')) {
       $('#sel-all').addEventListener('change', (ev) => {
