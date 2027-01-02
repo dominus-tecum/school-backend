@@ -23,11 +23,10 @@ class GuardianResponse(BaseModel):
     user_id: Optional[int] = None
     emirates_id: Optional[str] = None
     nationality: Optional[str] = None
-    contract_signed: bool = False
+    contract_signed: Optional[bool] = None
 
     class Config:
         from_attributes = True
-
 
 class EnrollmentCreate(BaseModel):
     grade_level: GradeLevel
