@@ -41,7 +41,7 @@ class Student(Base):
 
     # KHDA registration fields (optional — harmless for other countries)
     full_name_arabic = Column(String(200), nullable=True)
-    emirates_id = Column(String(15), nullable=True)
+    emirates_id = Column(String(25), nullable=True)
     nationality = Column(String(100), nullable=True)
     religion = Column(String(50), nullable=True)
     place_of_birth = Column(String(100), nullable=True)

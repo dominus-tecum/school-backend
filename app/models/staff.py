@@ -46,7 +46,7 @@ class Staff(Base):
     email = Column(String(200), nullable=True)
 
     # Authority fields (KHDA / ADEK / SPEA / MoE)
-    emirates_id = Column(String(15), nullable=True)
+    emirates_id = Column(String(25), nullable=True)
     nationality = Column(String(100), nullable=True)
     gender = Column(String(10), nullable=True)
     birth_date = Column(Date, nullable=True)
