@@ -19,4 +19,7 @@ class AuditLog(Base):
     entity = Column(String(50), nullable=True)
     entity_id = Column(String(64), nullable=True)
     details = Column(JSON, nullable=True)
+    entity = Column(String(50), nullable=True)
+    entity_id = Column(String(64), nullable=True)
+    details = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)

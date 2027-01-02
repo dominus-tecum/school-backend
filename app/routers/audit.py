@@ -29,6 +29,10 @@ def list_audit_logs(
             "method": r.method,
             "path": r.path,
             "status_code": r.status_code,
+            "action": r.action,
+            "entity": r.entity,
+            "entity_id": r.entity_id,
+            "details": r.details,
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
         for r in rows
