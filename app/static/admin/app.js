@@ -268,9 +268,29 @@ async function renderStudents(root) {
               <select name="g_rel"><option value="father">Father</option><option value="mother">Mother</option><option value="other">Other</option></select>
             </label>
             <label>Guardian phone<input name="g_phone" placeholder="0911234567" /></label>
-            <label>Parent username<input name="parent_username" placeholder="parent-tigist" /></label>
+                        <label>Parent username<input name="parent_username" placeholder="parent-tigist" /></label>
             <label>Parent password<input name="parent_password" placeholder="min 6 characters" /></label>
           </div>
+          <details style="margin-top:12px">
+            <summary class="muted" style="cursor:pointer">Authority fields (KHDA / ADEK / SPEA / MoE) — optional</summary>
+            <div class="form-row" style="margin-top:10px">
+              <label>Date of birth<input name="birth_date" type="date" /></label>
+              <label>Full name (Arabic)<input name="full_name_arabic" /></label>
+              <label>Emirates ID<input name="emirates_id" placeholder="784-XXXX-XXXXXXX-X" /></label>
+              <label>Nationality<input name="nationality" /></label>
+              <label>Religion<input name="religion" /></label>
+              <label>Place of birth<input name="place_of_birth" /></label>
+              <label>Country of birth<input name="country_of_birth" /></label>
+              <label>Passport number<input name="passport_number" /></label>
+              <label>Passport expiry<input name="passport_expiry" type="date" /></label>
+              <label>Address<input name="address" /></label>
+              <label>Student of determination<input type="checkbox" name="is_student_of_determination" /></label>
+              <label>SEN category<input name="sen_category" /></label>
+              <label>SEN sub-category<input name="sen_sub_category" /></label>
+              <label>SEN severity<input name="sen_severity" /></label>
+              <label>Has IEP<input type="checkbox" name="has_iep" /></label>
+            </div>
+          </details>
           <div style="margin-top:14px"><button class="btn" type="submit">Create student</button></div>
           <div id="student-msg" class="msg"></div>
         </form>
@@ -316,6 +336,21 @@ async function renderStudents(root) {
         emergency_contact_phone: f.get('emergency_contact_phone') || null,
         parent_username: f.get('parent_username') || null,
         parent_password: f.get('parent_password') || null,
+        birth_date: f.get('birth_date') || null,
+        full_name_arabic: f.get('full_name_arabic') || null,
+        emirates_id: f.get('emirates_id') || null,
+        nationality: f.get('nationality') || null,
+        religion: f.get('religion') || null,
+        place_of_birth: f.get('place_of_birth') || null,
+        country_of_birth: f.get('country_of_birth') || null,
+        passport_number: f.get('passport_number') || null,
+        passport_expiry: f.get('passport_expiry') || null,
+        address: f.get('address') || null,
+        is_student_of_determination: !!f.get('is_student_of_determination'),
+        sen_category: f.get('sen_category') || null,
+        sen_sub_category: f.get('sen_sub_category') || null,
+        sen_severity: f.get('sen_severity') || null,
+        has_iep: !!f.get('has_iep'),
         guardians: f.get('g_name') ? [{
           full_name: f.get('g_name'),
           relationship_type: f.get('g_rel'),
@@ -464,6 +499,21 @@ async function renderStudents(root) {
             <label>Section<input name="section" value="${s.section || ''}" /></label>
             <label>Emergency contact<input name="emergency_contact_name" value="${s.emergency_contact_name || ''}" /></label>
             <label>Emergency phone<input name="emergency_contact_phone" value="${s.emergency_contact_phone || ''}" /></label>
+            <label>Date of birth<input name="birth_date" type="date" value="${s.birth_date ? String(s.birth_date).slice(0,10) : ''}" /></label>
+            <label>Full name (Arabic)<input name="full_name_arabic" value="${s.full_name_arabic || ''}" /></label>
+            <label>Emirates ID<input name="emirates_id" value="${s.emirates_id || ''}" /></label>
+            <label>Nationality<input name="nationality" value="${s.nationality || ''}" /></label>
+            <label>Religion<input name="religion" value="${s.religion || ''}" /></label>
+            <label>Place of birth<input name="place_of_birth" value="${s.place_of_birth || ''}" /></label>
+            <label>Country of birth<input name="country_of_birth" value="${s.country_of_birth || ''}" /></label>
+            <label>Passport number<input name="passport_number" value="${s.passport_number || ''}" /></label>
+            <label>Passport expiry<input name="passport_expiry" type="date" value="${s.passport_expiry ? String(s.passport_expiry).slice(0,10) : ''}" /></label>
+            <label>Address<input name="address" value="${s.address || ''}" /></label>
+            <label>Student of determination<input type="checkbox" name="is_student_of_determination"${s.is_student_of_determination ? ' checked' : ''} /></label>
+            <label>SEN category<input name="sen_category" value="${s.sen_category || ''}" /></label>
+            <label>SEN sub-category<input name="sen_sub_category" value="${s.sen_sub_category || ''}" /></label>
+            <label>SEN severity<input name="sen_severity" value="${s.sen_severity || ''}" /></label>
+            <label>Has IEP<input type="checkbox" name="has_iep"${s.has_iep ? ' checked' : ''} /></label>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn secondary" id="edit-cancel">Cancel</button>
@@ -489,6 +539,9 @@ async function renderStudents(root) {
             </label>
             <label>Phone<input id="g-phone" placeholder="0911234567" /></label>
             <label>Email<input id="g-email" type="email" /></label>
+            <label>Emirates ID<input id="g-eid" /></label>
+            <label>Nationality<input id="g-nationality" /></label>
+          </div>
             
           </div>
           <div style="margin-top:10px">
@@ -533,6 +586,21 @@ async function renderStudents(root) {
           section: f.get('section') || null,
           emergency_contact_name: f.get('emergency_contact_name') || null,
           emergency_contact_phone: f.get('emergency_contact_phone') || null,
+          birth_date: f.get('birth_date') || null,
+          full_name_arabic: f.get('full_name_arabic') || null,
+          emirates_id: f.get('emirates_id') || null,
+          nationality: f.get('nationality') || null,
+          religion: f.get('religion') || null,
+          place_of_birth: f.get('place_of_birth') || null,
+          country_of_birth: f.get('country_of_birth') || null,
+          passport_number: f.get('passport_number') || null,
+          passport_expiry: f.get('passport_expiry') || null,
+          address: f.get('address') || null,
+          is_student_of_determination: !!f.get('is_student_of_determination'),
+          sen_category: f.get('sen_category') || null,
+          sen_sub_category: f.get('sen_sub_category') || null,
+          sen_severity: f.get('sen_severity') || null,
+          has_iep: !!f.get('has_iep'),
         };
         const msg = $('#edit-msg'); msg.textContent = ''; msg.className = 'msg';
                 try {
@@ -573,6 +641,8 @@ async function renderStudents(root) {
         $('#g-rel').value = 'father';
         $('#g-phone').value = '';
         $('#g-email').value = '';
+        $('#g-eid').value = '';
+        $('#g-nationality').value = '';
         
         $('#g-save').textContent = 'Save guardian';
         hide($('#g-cancel'));
@@ -589,6 +659,8 @@ async function renderStudents(root) {
           $('#g-rel').value = g.relationship_type || 'father';
           $('#g-phone').value = g.phone || '';
           $('#g-email').value = g.email || '';
+          $('#g-eid').value = g.emirates_id || '';
+          $('#g-nationality').value = g.nationality || '';
           
           $('#g-save').textContent = 'Save guardian';
           show($('#g-form-wrap'));
@@ -628,7 +700,8 @@ async function renderStudents(root) {
           relationship_type: $('#g-rel').value,
           phone: $('#g-phone').value.trim(),
           email: $('#g-email').value.trim() || null,
-          
+          emirates_id: $('#g-eid').value.trim() || null,
+          nationality: $('#g-nationality').value.trim() || null,
         };
         const msg = gMsg(); msg.textContent = ''; msg.className = 'msg';
         if (!payload.full_name || !payload.phone) {
@@ -790,6 +863,16 @@ async function renderStaff(root) {
             <label>Email<input name="email" type="email" /></label>
             <label>Username<input name="username" placeholder="teacher-alemu" /></label>
             <label>Initial password<input name="password" placeholder="min 6 characters" /></label>
+            <label>Emirates ID<input name="emirates_id" /></label>
+            <label>Nationality<input name="nationality" /></label>
+            <label>Gender
+              <select name="gender"><option value="">—</option><option value="male">Male</option><option value="female">Female</option></select>
+            </label>
+            <label>Date of birth<input name="birth_date" type="date" /></label>
+            <label>Qualification<input name="qualification" /></label>
+            <label>Teacher licence no.<input name="license_number" /></label>
+            <label>Licence expiry<input name="license_expiry" type="date" /></label>
+            <label>Joining date<input name="joining_date" type="date" /></label>
           </div>
           <div style="margin-top:14px"><button class="btn" type="submit">Create staff</button></div>
           <div id="staff-msg" class="msg"></div>
@@ -867,6 +950,14 @@ async function renderStaff(root) {
           email: f.get('email') || null,
           username: f.get('username') || null,
           password: f.get('password') || null,
+          emirates_id: f.get('emirates_id') || null,
+          nationality: f.get('nationality') || null,
+          gender: f.get('gender') || null,
+          birth_date: f.get('birth_date') || null,
+          qualification: f.get('qualification') || null,
+          license_number: f.get('license_number') || null,
+          license_expiry: f.get('license_expiry') || null,
+          joining_date: f.get('joining_date') || null,
         })});
         msg.textContent = 'Staff created';
         renderStaff(root);
@@ -956,17 +1047,29 @@ async function renderStaff(root) {
             <label>Position<input name="position" value="${s.position || ''}" /></label>
             <label>Phone<input name="phone" value="${s.phone || ''}" /></label>
             <label>Email<input name="email" type="email" value="${s.email || ''}" /></label>
-        const uid = f.get('user_id');
-        const body = {
-          employee_number: f.get('employee_number'),
-          full_name: f.get('full_name'),
-          position: f.get('position') || null,
-          phone: f.get('phone') || null,
-          email: f.get('email') || null,
-          user_id: uid ? Number(uid) : null,
-          username: f.get('username') || null,
-          password: f.get('password') || null,
-        };
+            <label>Linked user
+              <select name="user_id">
+                <option value="">— none —</option>
+                ${userOptions}
+              </select>
+            </label>
+            ${s.user_id ? '' : `<label>Create login — username<input name="username" placeholder="teacher-alemu" /></label>
+            <label>Initial password<input name="password" placeholder="min 6 characters" /></label>`}
+            <label>Emirates ID<input name="emirates_id" value="${s.emirates_id || ''}" /></label>
+            <label>Nationality<input name="nationality" value="${s.nationality || ''}" /></label>
+            <label>Gender
+              <select name="gender">
+                <option value="">—</option>
+                <option value="male"${s.gender === 'male' ? ' selected' : ''}>Male</option>
+                <option value="female"${s.gender === 'female' ? ' selected' : ''}>Female</option>
+              </select>
+            </label>
+            <label>Date of birth<input name="birth_date" type="date" value="${s.birth_date ? String(s.birth_date).slice(0,10) : ''}" /></label>
+            <label>Qualification<input name="qualification" value="${s.qualification || ''}" /></label>
+            <label>Teacher licence no.<input name="license_number" value="${s.license_number || ''}" /></label>
+            <label>Licence expiry<input name="license_expiry" type="date" value="${s.license_expiry ? String(s.license_expiry).slice(0,10) : ''}" /></label>
+            <label>Joining date<input name="joining_date" type="date" value="${s.joining_date ? String(s.joining_date).slice(0,10) : ''}" /></label>
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn secondary" id="edit-cancel">Cancel</button>
             <button type="submit" class="btn">Save changes</button>
@@ -985,6 +1088,16 @@ async function renderStaff(root) {
           phone: f.get('phone') || null,
           email: f.get('email') || null,
           user_id: uid ? Number(uid) : null,
+          username: f.get('username') || null,
+          password: f.get('password') || null,
+          emirates_id: f.get('emirates_id') || null,
+          nationality: f.get('nationality') || null,
+          gender: f.get('gender') || null,
+          birth_date: f.get('birth_date') || null,
+          qualification: f.get('qualification') || null,
+          license_number: f.get('license_number') || null,
+          license_expiry: f.get('license_expiry') || null,
+          joining_date: f.get('joining_date') || null,
         };
         const msg = $('#edit-msg'); msg.textContent = ''; msg.className = 'msg';
         try {
